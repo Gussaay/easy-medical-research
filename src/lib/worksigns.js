@@ -67,22 +67,26 @@ export function workSigns(f) {
   const out = {};
   const put = (step, done, begun, en, ar) => { out[step] = { done, begun: Boolean(begun || done), en, ar }; };
 
-  // Question
-  const asked = f.question || String(f.review?.topic || '').trim() || (!f.chain && wordCount(f.proposal?.sections?.question || '') >= 8 ? f.proposal.sections.question : '');
-  if (asked) put('question', true, true, `Your question: ${cut(asked)}`, `سؤالك: ${cut(asked)}`);
-  // On the steps, what is known is finished when its own steps are: the papers read, and the gap named.
-  const part = (stage) => { const own = f.chain.steps.filter((x) => x.stage === stage && x.id !== 'document'); return { all: own.length, done: own.filter((x) => x.state === 'done' || x.state === 'check').length }; };
-  if (f.chain && part('known').done) { const k = part('known'); put('known', k.done === k.all ? true : null, true, `${n(f.chain.papers, 'paper')} kept, ${k.done === k.all ? 'gap named' : 'gap not named yet'}`, `${f.chain.papers} أوراق محفوظة، ${k.done === k.all ? 'والفجوة محددة' : 'ولم تُحدد الفجوة بعد'}`); }
-  else if (f.papers) put('known', f.papers >= PAPERS_FOR_KNOWN && !f.chain ? true : null, false, `${n(f.papers, 'paper')} saved in this project`, `${f.papers} أوراق محفوظة في هذا المشروع`);
-
-  // Proposal
-  if (f.approvedBy) put('proposal', true, true, `Approved by ${cut(f.approvedBy.supervisor || 'your supervisor', 40)}`, `اعتمده ${cut(f.approvedBy.supervisor || 'مشرفك', 40)}`);
-  else if (f.chain) {
-    const k = part('proposal');
-    if (k.done) put('proposal', f.chain.all, true, `${k.done} of ${k.all} steps written`, `كُتب ${k.done} من ${k.all} خطوات`);
-  } else if (f.proposal) {
-    const p = proposalState(f.proposal);
-    if (p.begun) put('proposal', p.written === p.total, true, `${p.written} of ${p.total} sections written`, `كُتب ${p.written} من ${p.total} أقسام`);
+  // A draft, a changed answer, and a reviewed decision are different states.
+  const part = stage => {
+    const own=f.chain.steps.filter(x=>x.stage===stage&&x.id!=='document');
+    return {all:own.length,done:own.filter(x=>x.state==='done').length,stale:own.some(x=>x.state==='check'),begun:own.some(x=>x.out)};
+  };
+  const asked=f.question||String(f.review?.topic||'').trim()||(!f.chain&&wordCount(f.proposal?.sections?.question||'')>=8?f.proposal.sections.question:'');
+  if (f.chain) {
+    const q=part('question'), question=f.proposal?.chain?.f?.question;
+    if(q.done===q.all)put('question',true,true,`Your question: ${cut(question||asked)}`,`سؤالك: ${cut(question||asked)}`);
+    else if(asked||q.stale)put('question',false,q.begun,'Question draft needs review','مسودة السؤال تحتاج مراجعة');
+    const k=part('known');
+    if(k.done||k.stale||f.papers||k.begun)put('known',k.done===k.all?true:k.stale?false:k.done?null:false,k.begun,`${n(f.chain.papers,'paper')} kept, ${k.done===k.all?'reviewed evidence and gap':'evidence and gap need review'}`,`${f.chain.papers} أوراق محفوظة`);
+    const proposal=part('proposal');
+    // Historical supervisor approval cannot override changed scientific fields.
+    if(proposal.begun||f.chain.done||f.chain.check?.length||f.approvedBy)put('proposal',f.chain.all&&!(f.chain.check?.length)&&!f.proposal?.importCitationPending,true,`${f.chain.done} of ${f.chain.total} components reviewed`,`رُوجعت ${f.chain.done} من ${f.chain.total}`);
+  } else {
+    if(asked)put('question',true,true,`Your question: ${cut(asked)}`,`سؤالك: ${cut(asked)}`);
+    if(f.papers)put('known',f.papers>=PAPERS_FOR_KNOWN?true:null,false,`${n(f.papers,'paper')} saved in this project`,`${f.papers} أوراق محفوظة في هذا المشروع`);
+    if(f.approvedBy)put('proposal',true,true,`Approved by ${cut(f.approvedBy.supervisor||'your supervisor',40)}`,`اعتمده ${cut(f.approvedBy.supervisor||'مشرفك',40)}`);
+    else if(f.proposal){const p=proposalState(f.proposal);if(p.begun)put('proposal',p.written===p.total,true,`${p.written} of ${p.total} sections written`,`كُتب ${p.written} من ${p.total} أقسام`);}
   }
 
   // Data and results

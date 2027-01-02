@@ -21,8 +21,11 @@ import { route as taskRoute } from '../lib/routing.js';
 import { record } from '../lib/decisionlog.js';
 import { anonymize, fieldJournals, matchScore, topTerms } from '../lib/publishing2.js';
 
-import { useStore, uid } from '../lib/store.js';
-import { downloadDocx } from '../lib/docx.js';
+import { getStore, useStore, uid } from '../lib/store.js';
+import { markdownToDocx } from '../lib/docx.js';
+import { exportDocument } from '../lib/saveFile.js';
+import DownloadActivity from '../components/DownloadActivity.jsx';
+import { explicitScope } from '../lib/projectscope.js';
 import { ConferenceAbstractSection } from '../components/round2b.jsx';
 import { currentProject, usePaper, useFill, searchTerms } from '../lib/paper.js';
 import { FromPaper } from '../components/FromPaper.jsx';
@@ -33,6 +36,16 @@ import { METRICS_DIFFER } from '../lib/metricSource.js';
 // Publishing studio: journal matching with quality/price/waiver
 // sorting, manuscript readiness + editing, and submission tracking.
 export default function Publishing() {
+  const { pathname, search } = useLocation();
+  const paper = usePaper();
+  const [account] = useStore('account', null);
+  const [active] = useStore('activeProject', null);
+  const project = paper?.projectId || currentProject(pathname, search)?.id || '';
+  // The fields and generated cover letter of one manuscript must not survive
+  // a switch to another project's publishing path, even if the component type stays.
+  return <PublishingWorkspace key={`${account?.uid || ''}|${project}|${explicitScope(pathname, search)?.id === null ? 'standalone' : active && !project ? 'unscoped' : ''}`} />;
+}
+function PublishingWorkspace() {
   const { pathname, search } = useLocation();
   const navigate = useNavigate();
   const route = publishingRoute(pathname, search);
@@ -60,7 +73,7 @@ export default function Publishing() {
   const [abstract, setAbstract] = useState('');
   const [guidelines, setGuidelines] = useState('');
   const [anonOut, setAnonOut] = useState('');
-  const [submissions, setSubmissions] = useStore('submissions', []);
+  const [allSubmissions, setSubmissions] = useStore('submissions', []);
   const scopus = useScopusIndex();
   const droppedHit = (j) => findJournal(scopus, { issns: j?.issns || [], title: j?.title ?? j?.journal ?? '' });
   const [library] = useStore('library', []);
@@ -68,6 +81,10 @@ export default function Publishing() {
   const [projects] = useStore('projects', []);
   // A submission belongs to the project it was opened from, so the project knows it was sent.
   const forProject = paper?.projectId || currentProject(pathname, search)?.id || null;
+  const scope = explicitScope(pathname, search);
+  const submissions = forProject ? allSubmissions.filter(x => x?.projectId === forProject) : (scope?.id === null ? allSubmissions.filter(x => !x?.projectId) : allSubmissions);
+  const updateSubmission = (id, patch) => setSubmissions((getStore('submissions', []) || []).map(x => x.id === id ? { ...x, ...patch } : x));
+  const [packBusy, setPackBusy] = useState(false);
   useFill(paper, keywords, setKeywords, searchTerms);
   useFill(paper, abstract, setAbstract, 'abstract');
   useFill(paper, manuscript, setManuscript, 'text');
@@ -86,14 +103,14 @@ export default function Publishing() {
   // are your suggested reviewers.
   const suggestedReviewers = useMemo(() => {
     const counts = new Map();
-    for (const paper of library) {
+    for (const paper of library.filter(p => !forProject || p?.projectId === forProject)) {
       for (const author of (paper.authors || []).slice(0, 3)) {
         const name = `${author.given || ''} ${author.family || ''}`.trim();
         if (name) counts.set(name, (counts.get(name) || 0) + 1);
       }
     }
     return [...counts.entries()].sort((a, b) => b[1] - a[1]).slice(0, 6);
-  }, [library]);
+  }, [library, forProject]);
 
   const findFromAbstract = () => {
     const terms = topTerms(abstract, 5);
@@ -152,7 +169,7 @@ export default function Publishing() {
       hasWaiver: journal.hasWaiver,
       status: 'Considering',
       date: new Date().toISOString().slice(0, 10),
-    }, ...submissions]);
+    }, ...(getStore('submissions', []) || [])]);
     setNote(droppedHit(journal)
       ? `Tracking ${journal.title}. Scopus has stopped indexing it, so read the red warning in the Tracker before you submit or pay.`
       : `Tracking ${journal.title} — see the Tracker tab.`);
@@ -477,7 +494,7 @@ export default function Publishing() {
             onClick={() => setSubmissions([{
               id: uid(), projectId: forProject, title: '', journal: '', apc: '', hasWaiver: false,
               status: 'Considering', date: new Date().toISOString().slice(0, 10),
-            }, ...submissions])}
+            }, ...(getStore('submissions', []) || [])])}
           >
             <Plus size={17} /> Add submission manually
           </button>
@@ -485,14 +502,14 @@ export default function Publishing() {
             <article key={sub.id} className="card space-y-2">
               <input
                 className="input font-bold" value={sub.title} placeholder="Manuscript title"
-                onChange={(e) => setSubmissions(submissions.map((s) => (s.id === sub.id ? { ...s, title: e.target.value } : s)))}
+                onChange={(e) => updateSubmission(sub.id, { title: e.target.value })}
               />
               <input
                 className="input" value={sub.journal} placeholder="Journal"
-                onChange={(e) => setSubmissions(submissions.map((s) => (s.id === sub.id ? { ...s, journal: e.target.value } : s)))}
+                onChange={(e) => updateSubmission(sub.id, { journal: e.target.value })}
               />
               <label className="block text-[13px] font-semibold">Project
-                <select className="input mt-1" value={sub.projectId || ''} onChange={(e) => setSubmissions(submissions.map((s) => (s.id === sub.id ? { ...s, projectId: e.target.value || null } : s)))}>
+                <select disabled={Boolean(forProject)} className="input mt-1" value={sub.projectId || ''} onChange={(e) => updateSubmission(sub.id, { projectId: e.target.value || null })}>
                   <option value="">In no project</option>
                   {projects.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
                 </select>
@@ -501,7 +518,7 @@ export default function Publishing() {
                 <select
                   className="input w-44"
                   value={sub.status}
-                  onChange={(e) => setSubmissions(submissions.map((s) => (s.id === sub.id ? { ...s, status: e.target.value } : s)))}
+                  onChange={(e) => updateSubmission(sub.id, { status: e.target.value })}
                 >
                   {['Considering', 'Submitted', 'Under review', 'Revision requested', 'Revised', 'Accepted', 'Rejected', 'Published'].map((status) => (
                     <option key={status} value={status}>{status}</option>
@@ -509,13 +526,13 @@ export default function Publishing() {
                 </select>
                 <input
                   type="date" className="input w-44" value={sub.date}
-                  onChange={(e) => setSubmissions(submissions.map((s) => (s.id === sub.id ? { ...s, date: e.target.value } : s)))}
+                  onChange={(e) => updateSubmission(sub.id, { date: e.target.value })}
                 />
                 {sub.apc && <span className="chip bg-slate-100 text-slate-600">{sub.apc}</span>}
                 {sub.hasWaiver && <span className="chip bg-green-100 text-green-800">Waiver</span>}
                 <button
                   className="btn-ghost ms-auto px-2 text-red-500"
-                  onClick={() => setSubmissions(submissions.filter((s) => s.id !== sub.id))}
+                  onClick={() => setSubmissions((getStore('submissions', []) || []).filter(s => s.id !== sub.id))}
                   aria-label="Delete submission"
                 >
                   <Trash2 size={17} />
@@ -545,13 +562,20 @@ export default function Publishing() {
           <AiText text={aiOut} save />
           <div className="mt-2 flex gap-2">
             <CopyButton text={aiOut} label="Copy" />
-            <button className="btn-soft min-h-[38px] px-3 text-sm"
-              onClick={() => downloadDocx(aiOut, aiTitle.toLowerCase().replace(/[^a-z0-9]+/g, '-'), aiTitle)}>
+            <button className="btn-soft min-h-[44px] px-3 text-sm" disabled={packBusy}
+              onClick={async () => {
+                setPackBusy(true); setError(''); setNote('');
+                const filename = aiTitle.toLowerCase().replace(/[^a-z0-9]+/g, '-') + '.docx';
+                const version = String(Date.now());
+                try { setNote(await exportDocument(filename, () => markdownToDocx(aiOut, aiTitle), { projectId: forProject, artifact: 'submission pack', version, retain: true })); }
+                catch (e) { setError(e.message || String(e)); } finally { setPackBusy(false); }
+              }}>
               Word (.docx)
             </button>
           </div>
         </section>
       )}
+          <DownloadActivity projectId={forProject} />
           <ConferenceAbstractSection />
     </Page>
   );

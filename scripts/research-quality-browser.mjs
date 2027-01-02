@@ -1,11 +1,11 @@
 import {createServer} from 'vite';
 import puppeteer from 'puppeteer-core';
 import assert from 'node:assert/strict';
-const server=await createServer({server:{host:'127.0.0.1',port:0,strictPort:true}});
+const server=await createServer({server:{host:'127.0.0.1',port:0,strictPort:true,hmr:false}});
 await server.listen();
 const origin='http://127.0.0.1:'+server.httpServer.address().port;
 const browser=await puppeteer.launch({executablePath:process.env.CHROMIUM_PATH||'/usr/bin/chromium',args:['--no-sandbox','--disable-dev-shm-usage']});
-const errors=[],requests=[];
+const errors=[],requests=[],unexpected=[];
 try{
  const page=await browser.newPage();
  await page.setRequestInterception(true);
@@ -23,16 +23,29 @@ try{
      const index={};words.forEach((w,i)=>(index[w]??=[]).push(i));
      return r.respond({status:200,contentType:'application/json',headers:{'access-control-allow-origin':'*'},body:JSON.stringify({results:[{id:'https://openalex.org/WQA',doi:'https://doi.org/10.1234/qa-public',title:'Neonatal sepsis mortality in Sudan',publication_year:n,abstract_inverted_index:index,authorships:[],primary_location:{source:{display_name:'QA Journal'}},is_retracted:false,ids:{pmid:'https://pubmed.ncbi.nlm.nih.gov/12345678'}},{id:'https://openalex.org/WRETRACTED',doi:'https://doi.org/10.1234/qa-retracted',title:'Retracted neonatal sepsis mortality study',publication_year:n,abstract_inverted_index:index,authorships:[],is_retracted:true}]})});
    }
-   return r.abort();
+   unexpected.push(u.href);return r.abort();
  });
  const go=async(stage,id='qa-A')=>{
-   await page.goto(origin+'/scripts/research-quality-browser.html#/project/'+id+'?stage='+stage);
-   await page.waitForSelector('[data-research-quality]');
+   const url=origin+'/scripts/research-quality-browser.html#/project/'+id+'?stage='+stage;
+   if(page.url()===url)await page.reload();else await page.goto(url);
+   await page.waitForSelector('[data-suggestions-inbox]');
+   await page.waitForFunction(()=>/Suggestions \(\d+\)/.test(document.querySelector('[data-suggestions-inbox]>summary')?.innerText||''));
+   if(!await page.$eval('[data-suggestions-inbox]',e=>e.open))await page.click('[data-suggestions-inbox]>summary');
+   if(!await page.$eval('[data-suggestions-advanced]',e=>e.open))await page.click('[data-suggestions-advanced]>summary');
  };
  const open=async(id)=>{const sel='[data-research-quality="'+id+'"]';await page.waitForSelector(sel);await page.click(sel+' summary');return sel;};
  const over=()=>page.evaluate(()=>document.documentElement.scrollWidth>innerWidth);
  await page.setViewport({width:390,height:844});
- await go('question');let sel=await open('idea');
+ await go('question');
+ assert.equal(unexpected.length,0,'Opening a project must not send unapproved requests');
+ assert.equal(requests.length,0,'Opening a project and running local checks must not start a model or search');
+ assert.match(await page.$eval('[data-suggestions-inbox]>summary',e=>e.innerText),/Suggestions \(\d+\)/);
+ await page.click('[data-council-review]>summary');
+ assert.equal(await page.$eval('[data-council-review] button.btn-primary',e=>e.disabled),true);
+ assert.equal(unexpected.length,0,'Opening Council must not send unapproved requests');
+ assert.equal(requests.length,0,'Opening optional Council must not start an AI request');
+ await page.click('[data-council-review]>summary');
+ let sel=await open('idea');
  await page.type(sel+' input[placeholder="e.g. neonatal sepsis mortality predictors"]','neonatal sepsis');
  await page.locator('::-p-text(Search both indexes)').click();
  await page.waitForSelector('[data-quality-idea-results]',{timeout:30000});
@@ -41,7 +54,17 @@ try{
  assert.match(await page.$eval('[data-quality-idea-results]',e=>e.innerText),/Retracted or retraction notice — excluded/);
  assert.equal(await over(),false);
  if(process.env.QUALITY_SCREENSHOTS)await page.screenshot({path:process.env.QUALITY_SCREENSHOTS+'/idea-validator-mobile.png',fullPage:true});
- await go('proposal');sel=await open('protocol');
+ await go('proposal');
+ await page.waitForSelector('[data-suggestion-id]');
+ const finding=await page.$('[data-suggestion-id]');
+ const findingId=await finding.evaluate(e=>e.dataset.suggestionId);
+ const accept=await finding.$$('button');
+ const acceptSelected=await Promise.all(accept.map(async b=>[await b.evaluate(e=>e.innerText),b]));
+ await acceptSelected.find(x=>x[0]==='Accept to act')[1].click();
+ await page.waitForFunction((id)=>[...document.querySelectorAll('[data-suggestion-id]')].some(e=>e.dataset.suggestionId===id&&e.dataset.suggestionStatus==='accepted'),{},findingId);
+ await go('proposal');
+ assert.ok(await page.evaluate((id)=>[...document.querySelectorAll('[data-suggestion-id]')].some(e=>e.dataset.suggestionId===id&&e.dataset.suggestionStatus==='accepted'),findingId));
+ sel=await open('protocol');
  await page.locator('::-p-text(Check the protocol)').click();await page.waitForSelector('[data-quality-protocol-results]');
  assert.match(await page.$eval('[data-quality-protocol-results]',e=>e.innerText),/blockers/);
  assert.equal(await over(),false);
@@ -68,6 +91,6 @@ try{
  await open('watch');assert.match(await page.$eval('[data-research-quality=watch]',e=>e.innerText),/Start watching this project/);
  await go('literature','qa-A');await open('watch');assert.match(await page.$eval('[data-research-quality=watch]',e=>e.innerText),/neonatal sepsis mortality/);
  await page.locator('::-p-text(Stop watch)').click();await page.waitForFunction(()=>document.querySelector('[data-research-quality=watch]').innerText.includes('Start watching this project'));
- assert.deepEqual(errors,[]);
- console.log('PASS actual Project route all five features, mocked PubMed/OpenAlex, explicit opt-in, baseline, persisted stop, project isolation, phone and desktop no horizontal overflow; no external traffic.');
+ assert.deepEqual(errors,[]);assert.deepEqual(unexpected,[]);
+ console.log('PASS Project route: local Suggestions inbox, explicit dispositions persisted after reload, Council disabled until consent, all five existing advanced checks, mocked PubMed/OpenAlex, scoped opt-in watch and stop, project isolation, phone/desktop no horizontal overflow; no unapproved traffic.');
 }finally{await browser.close();await server.close();}

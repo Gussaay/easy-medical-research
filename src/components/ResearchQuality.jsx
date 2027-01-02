@@ -18,6 +18,7 @@ import { newAiRunScope } from '../lib/aiRunScope.js';
 import { AiUseNote } from './AiLocked.jsx';
 import { CopyButton, saveToLibrary } from './ui.jsx';
 import { Link } from 'react-router-dom';
+import ProjectSuggestions from './ProjectSuggestions.jsx';
 
 const controls=(disabled=false)=>'btn-soft min-h-[44px] px-3 text-[14px]'+(disabled?' opacity-60':'');
 const fmtDate=s=>s?String(s).slice(0,10):'Not yet checked';
@@ -277,13 +278,11 @@ export default function ResearchQuality({project,stage}) {
   const [selected,setSelected]=useState('');
   const proposal=qualityProposal(project.id,proposals)||options.find(p=>p.id===selected)||null;
   const papers=useMemo(()=>library.filter(p=>p.projectId===project.id),[library,project.id]);
-  if(!['question','literature','proposal','write','publish'].includes(stage))return null;
-  return <section className="space-y-3" aria-label="Scientific quality checks">
-    <p className="flex items-center gap-2 text-[14px] font-bold px-1"><ShieldCheck size={17} className="text-brand-700"/> Scientific quality checks</p>
+  return <ProjectSuggestions project={project} stage={stage} proposal={proposal} papers={papers}>
     {options.length>1&&['question','proposal'].includes(stage)&&<label className="block text-[13px] font-semibold">Proposal to assess<select className="input mt-1 w-full" value={selected} onChange={e=>setSelected(e.target.value)}><option value="">Select the proposal</option>{options.map(x=><option value={x.id} key={x.id}>{x.title||x.id}</option>)}</select></label>}
     {stage==='question'&&<Idea key={proposal?.id||'new'} project={project} proposal={proposal}/>}
     {stage==='proposal'&&<Protocol project={project} proposal={proposal} papers={papers}/>}
     {stage==='literature'&&<><Evidence project={project} papers={papers}/><Watch project={project}/></>}
     {['write','publish'].includes(stage)&&<Reviewer project={project} stage={stage}/>}
-  </section>;
+  </ProjectSuggestions>;
 }

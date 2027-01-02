@@ -2,9 +2,10 @@ import { Link, Navigate } from 'react-router-dom';
 import { useEffect } from 'react';
 import { ArrowRight, ChevronLeft, ChevronRight, Clock, FlaskConical, Settings } from 'lucide-react';
 import StartChoices from '../components/StartChoices.jsx';
+import DownloadActivity from '../components/DownloadActivity.jsx';
+import { EXPORT_KEY } from '../lib/exportActivity.js';
 import { SignInNudge, SyncPill } from '../components/SyncStatus.jsx';
 import { clearPick } from '../lib/pick.js';
-import { STAGES } from '../lib/pathways.js';
 import { useStore } from '../lib/store.js';
 import { migratePathwayProgress } from '../lib/projects.js';
 import { STALL_DAYS, daysOn } from '../lib/nudge.js';
@@ -42,6 +43,8 @@ export default function Assistant() {
   const [settings] = useStore('settings', {});
   const [projects] = useStore('projects', []);
   const [account] = useStore('account', null);
+  const [downloads] = useStore(EXPORT_KEY, []);
+  const hasDownloads = downloads.some(row=>row?.owner===(account?.uid||'') && (!row.projectId || projects.some(p=>p.id===row.projectId)));
   const [stepSeen] = useStore('stepSeen', {});
   const [counts] = useStore('checkCounts', {});
   const [notes] = useStore('workNotes', {});
@@ -144,19 +147,11 @@ export default function Assistant() {
           </Link>
         )}
 
-        <section className="space-y-2" aria-labelledby="start-new">
-          <div className="px-1">
-            <h2 id="start-new" className="font-display text-[18px] font-semibold leading-6">{projects.length ? L('Start something new', 'ابدأ شيئًا جديدًا') : L('Start your first project', 'ابدأ مشروعك الأول')}</h2>
-            <p className="muted text-[14px] leading-6">{L('What do you have?', 'ماذا لديك؟')}</p>
-          </div>
+        {hasDownloads && <details className="rounded-[16px] border border-line bg-card px-3"><summary className="min-h-[44px] cursor-pointer py-3 text-[14px] font-semibold">{L('Download history','سجل التنزيلات')}</summary><DownloadActivity allProjects L={L} compact /></details>}
+        {projects.length ? <Link className="btn-soft flex min-h-[48px] w-full items-center justify-center gap-2" to="/project/new">{L('New project','مشروع جديد')} <ArrowRight size={16} className="flip-rtl" aria-hidden="true"/></Link> : <section className="space-y-2" aria-labelledby="start-new">
+          <h2 id="start-new" className="font-display px-1 text-[18px] font-semibold">{L('Start your first project', 'ابدأ مشروعك الأول')}</h2>
           <StartChoices L={L} />
-        </section>
-        <section className="card space-y-2" aria-label={L('Research pathway','مسار البحث')}>
-          <p className="font-semibold">{L('Your research pathway','مسار بحثك')}</p>
-          <ol className="grid grid-cols-2 gap-2 sm:grid-cols-3">{STAGES.map(stage => <li key={stage.id} className="flex items-center gap-2 rounded-xl bg-surface-wash p-2 text-[13px]"><span className="rounded-full bg-brand-100 px-2 py-0.5 text-brand-800 font-bold">{stage.n}</span>{L(stage.en,stage.ar)}</li>)}</ol>
-          <p className="muted text-[13px]">{L('Learn the methods in the book and course; use these stages to do the work in your own project.', 'تعلّم المنهجية في الكتاب والدورة، واستخدم هذه المراحل لتنفيذ العمل في مشروعك.')}</p>
-          <Link className="text-sm text-brand-800 font-semibold underline" to="/education">{L('Open book & training','افتح الكتاب والتدريب')}</Link>
-        </section>
+        </section>}
       </div>
     </div>
   );

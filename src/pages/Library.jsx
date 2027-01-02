@@ -1,6 +1,6 @@
 import { explicitScope } from '../lib/projectscope.js';
 import { workflowToolUrl } from '../lib/workflowNavigation.js';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { BookOpenCheck, ClipboardList, FileDown, LayoutList, FileUp, FolderPlus, HardDrive, ListTree, Loader2, MessagesSquare, MoreHorizontal, Network, Quote, Search, ShieldAlert, SlidersHorizontal, Wand2, Sparkles, Swords, Table2, Trash2, Upload, Users, Scale } from 'lucide-react';
 import { Page, PaperCard, CopyButton, AiText, ErrorNote, ListenButton, NeedKeyNote, Sheet, Feature, FeatureList, Info, authorLine } from '../components/ui.jsx';
@@ -76,6 +76,7 @@ export default function Library() {
   // Sort (testers on 1.0.68): newest saved first, by title, or by year. A search keeps its own order, best match first.
   const [sortBy, setSortBy] = useState('newest');
   const [error, setError] = useState('');
+  useEffect(()=>{if(scope){setActiveProject(scope.id||'none');setSelected(new Set());setSemanticIds(null);setOutput('');setNetwork(null);}},[scope?.id]);
 
   const allTags = useMemo(
     () => cleanTags(library.flatMap((p) => p.tags || [])).sort((a, b) => a.localeCompare(b)),
@@ -120,7 +121,7 @@ export default function Library() {
     if (!searchText.trim()) return;
     setBusy('search'); setError('');
     try {
-      const pool = library.filter((p) => p.abstract).slice(0, 120);
+      const pool = library.filter((p) => inFolder(p) && p.abstract).slice(0, 120);
       const [queryVec] = await embedTexts([searchText]);
       const vecs = await embedTexts(pool.map((p) => `${p.title}. ${p.abstract.slice(0, 1200)}`));
       const ranked = pool
@@ -520,7 +521,7 @@ export default function Library() {
         {network && network.map(({ paper: np, links }) => (
           <div key={np.id} className="space-y-1">
             <p className="px-1 text-[13px] font-extrabold text-brand-800">Linked to {links} of your paper{links === 1 ? '' : 's'}</p>
-            <PaperCard paper={np} saved={library.some((p) => p.id === np.id)} hideRelated />
+            <PaperCard paper={np} targetProjectId={folderProjectId} hideRelated />
             {np.doi && <div className="px-1"><CitationStance doi={np.doi} title={np.title} year={np.year} L={(en) => en} /></div>}
           </div>
         ))}
@@ -672,7 +673,7 @@ export default function Library() {
       <Sheet open={Boolean(openPaper)} onClose={() => setSheet('')} title="Paper">
         {openPaper && (
           <>
-            <PaperCard key={openPaper.id} paper={openPaper} saved>
+            <PaperCard key={openPaper.id} paper={openPaper} saved targetProjectId={openPaper.projectId||null}>
               <select className="input min-h-[40px] w-auto px-2 text-sm" value={openPaper.projectId || ''} aria-label="Folder"
                 onChange={(e) => setLibrary(library.map((p) => (p.id === openPaper.id ? { ...p, projectId: e.target.value || null } : p)))}>
                 <option value="">My saved papers</option>

@@ -6,6 +6,8 @@ import { useAiReady } from './AiLocked.jsx';
 import { PAPER_ACCEPT } from '../lib/filetypes.js';
 import { uploadError, withLimit } from '../lib/uploaderror.js';
 import { readManuscriptFile } from '../lib/manuscript.js';
+import { keepFile } from '../lib/projectfiles.js';
+import { getStore } from '../lib/store.js';
 import { addPart, guideOf, guideSays, GUIDE_KINDS, headingsOf, keepGuide, partFrame, partsAgainst, readGuide } from '../lib/guide.js';
 import { cleanLook } from '../lib/doclook.js';
 import { frontIds, hasCover } from '../lib/front.js';
@@ -23,7 +25,8 @@ const RULE_IN_FILE = new Set(['font', 'size', 'heading', 'line', 'margins', 'num
  */
 export default function GuideCard({ kind, project, doc = null, proposal = null, covered = [], text = null, words = 0, onPut, onParts, onLine, onShow, L }) {
   const kept = guideOf(project, kind);
-  const [read, setRead] = useState(null); // just read, not yet used
+  const [read, setRead] = useState(null);
+  const [original,setOriginal]=useState(null); // just read, not yet used
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [open, setOpen] = useState(kind === 'thesis');
@@ -31,20 +34,27 @@ export default function GuideCard({ kind, project, doc = null, proposal = null, 
   const [name, nameAr] = GUIDE_KINDS[kind];
   const upload = async (file) => {
     if (!file) return;
+    const scopeOwner=getStore('account',null)?.uid||'';
     setBusy(true); setError(''); setDone(null);
     try {
-      const got = readGuide(await withLimit(readManuscriptFile(file)));
+      const sourceText=await withLimit(readManuscriptFile(file));
+      if ((getStore('account',null)?.uid||'')!==scopeOwner || !(getStore('projects',[])||[]).some(x=>x.id===project.id)) throw Error('Project or account changed; nothing was imported.');
+      const got = readGuide(sourceText);
       if (!guideSays(got)) throw new Error(L('I found no rules in this file. If it is a scanned picture, ask for the Word file or a PDF whose text can be selected.', 'لم أجد قواعد في هذا الملف. إن كان صورة ممسوحة فاطلب ملف Word أو PDF يمكن تحديد نصه.'));
-      setRead({ ...got, name: file.name, at: Date.now() }); setOpen(true);
+      setRead({ ...got, name: file.name, at: Date.now(), ...(kind==='proposal'?{sourceText}:{}), previous: kept ? [...(kept.previous||[]),{name:kept.name,at:kept.at}] : [], scopeOwner }); setOriginal(file);setOpen(true);
     } catch (e) { setError(uploadError(e, L)); }
     setBusy(false);
   };
-  const use = () => {
-    keepGuide(project.id, kind, read);
+  const use = async () => {
+    const owner=getStore('account',null)?.uid||'';
+    if(owner!==read.scopeOwner||!(getStore('projects',[])||[]).some(x=>x.id===project.id))throw Error('Project or account changed; nothing was saved.');
+    const {scopeOwner,...keptRead}=read;
+    keepGuide(project.id, kind, keptRead);
     let undo = null;
     if (kind === 'thesis' && doc && Object.keys(read.look).length) undo = onPut((d) => ({ doc: { ...d, look: cleanLook({ ...(d.look || {}), ...read.look }), at: Date.now() }, id: '' }), L('Formatting from the guideline', 'التنسيق من الدليل'))?.undo;
     setDone({ text: kind === 'thesis' ? `${L('In use: your document now has this formatting.', 'مُستخدم: أصبح مستندك بهذا التنسيق.')}${read.look.numbers ? ` ${L('An uploaded Word file keeps its own page numbers.', 'يحتفظ ملف Word المرفوع بأرقام صفحاته.')}` : ''}` : L('In use: the steps, the AI and the Word file now follow it.', 'مُستخدم: تتبعه الآن الخطوات والذكاء الاصطناعي وملف Word.'), undo });
     setRead(null);
+    if(kind==='proposal'&&original){try { await keepFile(project.id,original,`Guideline-${read.at}-${original.name}`,{artifact:'proposal guideline',version:String(read.at),preserveVersion:true,expectedOwner:owner}); }catch{setError(L('Guideline rules and extracted text saved; keep your original file because the device copy could not be retained.','حُفظت القواعد والنص المستخرج؛ احتفظ بالملف الأصلي إذ تعذّر حفظ نسخة على الجهاز.'));} setOriginal(null);}
   };
   const pick = (label, strong) => (
     <label className={`${strong ? 'btn-primary' : 'btn-soft'} inline-flex min-h-[44px] cursor-pointer items-center justify-center gap-2 px-4 text-[14px]`}>
@@ -57,8 +67,8 @@ export default function GuideCard({ kind, project, doc = null, proposal = null, 
     return (
       <section className="space-y-2 rounded-[16px] border border-line bg-surface-wash p-3" data-guide="none">
         <p className="flex items-center gap-2 text-[14px] font-semibold"><BookOpenCheck size={17} aria-hidden="true" /> {L(name, nameAr)}</p>
-        <p className="text-[13px] leading-5">{L('Upload the rules of your faculty or council (PDF or Word). I read the font, spacing, margins, lengths and the parts it asks for, and show you before anything changes.', 'ارفع قواعد كليتك أو مجلسك (PDF أو Word). أقرأ الخط والتباعد والهوامش والأطوال والأجزاء المطلوبة، وأعرضها عليك قبل أي تغيير.')}</p>
-        {pick(L('Upload the guideline', 'ارفع الدليل'), true)}
+        <p className="text-[13px] leading-5">{L('Optional: upload your institution’s rules (PDF or Word), or continue using the standard structure. Detected requirements are shown for your review before use.', 'اختياري: ارفع دليل مؤسستك (PDF أو Word) أو تابع بالهيكل القياسي. تُعرض المتطلبات المكتشفة للمراجعة قبل الاستخدام.')}</p>
+        {pick(L('Upload the guideline', 'ارفع الدليل'), false)}
         <ErrorNote error={error} />
       </section>
     );
@@ -84,6 +94,7 @@ export default function GuideCard({ kind, project, doc = null, proposal = null, 
       {open && (
         <>
           {read && <p className="text-[14px] font-semibold">{L('This is what I read. Please check it, then use it.', 'هذا ما قرأته. راجعه ثم استخدمه.')}</p>}
+          {guide.sourceText && <details className="text-[12px]"><summary className="min-h-[44px] cursor-pointer py-2">{L('Original extracted guideline text','نص الدليل الأصلي المستخرج')}</summary><p className="whitespace-pre-wrap break-words">{guide.sourceText}</p></details>}
           {read ? rules : <details><summary className="min-h-[44px] cursor-pointer py-2.5 text-[14px] font-semibold">{L(`The ${guide.rules.length} rules I read`, `القواعد التي قرأتها: ${guide.rules.length}`)}</summary>{rules}</details>}
           {read ? (
             <>

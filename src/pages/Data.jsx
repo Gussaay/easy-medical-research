@@ -1,9 +1,9 @@
-import { requestedDatasetId } from '../lib/workflowNavigation.js';
+import { requestedDatasetId, workflowToolUrl } from '../lib/workflowNavigation.js';
 
 import { DATA_ACCEPT } from '../lib/filetypes.js';
 import { useDataProject, usePickedDataProject } from '../components/ProjectPick.jsx';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { studyOf } from '../lib/studies.js';
 import {
   BarChart3, Database, FileSpreadsheet, FileUp, Loader2, Pencil, Plus,
@@ -36,6 +36,8 @@ export default function Data() {
   const [busy, setBusy] = useState('');
   const [search, setSearch] = useState('');
   const fileRef = useRef(null);
+  const [importPreview,setImportPreview]=useState(null);
+  const [account]=useStore('account',null);
   // "Pick from your project": the picked project's data file opens here.
   const pickedData = usePickedDataProject();
   useEffect(() => { const wanted = requestedDatasetId(datasets, params.get('form'), pickedData); if (wanted || pickedData?.dataId) { setActiveId(wanted || pickedData.dataId); } }, [pickedData?.id, pickedData?.dataId, params.get('form')]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -46,7 +48,7 @@ export default function Data() {
   const [projects] = useStore('projects', []);
   const open = home?.id;
   const scopeRef = useRef(open);
-  useEffect(() => { if (scopeRef.current !== open) { scopeRef.current = open; setActiveId(pickedData?.dataId || null); setValues({}); setEditingId(null); } }, [open, pickedData?.dataId]);
+  useEffect(() => { if (scopeRef.current !== open) { scopeRef.current = open; setActiveId(pickedData?.dataId || null); setValues({}); setEditingId(null);setImportPreview(null); } }, [open, pickedData?.dataId]);
 
   // The files of the project you came from; the others are one tap away.
   const files = useMemo(() => filesFor(open || '', datasets, projects), [open, datasets, projects]);
@@ -86,41 +88,58 @@ export default function Data() {
     // The type chosen for each variable in the proposal comes with it; one with no type yet is a number.
     const typed = new Map((proposal.chain?.f?.vars || []).map((x) => [String(x.name || '').trim(), x]));
     // Made once already and still empty: that form is opened, not a second one beside it.
-    const before = datasets.find((d) => d?.proposalId === proposal.id && !d.records?.length);
+    const before = datasets.find((d) => d?.proposalId === proposal.id && (!open||d.projectId===open));
     const form = variables.map((v) => {
       const x = typed.get(v); const choices = choicesOf(x);
       return { name: slugify(v), label: v, type: x?.type || 'number', role: x?.role || '', required: false, options: choices.length ? choices : /^sex$/i.test(v) && x?.type === 'choice' ? ['Male', 'Female'] : [], min: '', max: '' };
     });
-    if (before) { persist({ ...before, fields: form }); setActiveId(before.id); setTab('form'); return; }
+    if (before) { setActiveId(before.id); setTab(before.records?.length?'records':'form'); setNote('Opened the existing form without overwriting its variables or records. Review any new proposal variables in the form builder.'); return; }
     newDataset(proposal.title || 'Study data', form, [], { proposalId: proposal.id, ...(proposal.projectId ? { projectId: proposal.projectId } : {}) });
   };
 
   const importFile = async (file) => {
-    if (!file) return;
-    setBusy('import'); setError(''); setNote('');
-    try {
-      const created = await readDataFile(file);
-      // The form made from the proposal is still empty: the file fills it, with the form's own names and choices.
-      const form = dataset && !dataset.records.length ? dataset : files.mine.find((d) => d.proposalId && !(d.records || []).length && (!open || d.projectId === open));
-      const into = form ? fillForm(normalizeDataset(form), created) : null;
-      if (into) {
-        persist(into.dataset); setActiveId(into.dataset.id); setTab('records');
-        const project = (projects || []).find((p) => p && p.id === into.dataset.projectId);
-        if (project && project.dataId !== into.dataset.id && !datasets.find((d) => d.id === project.dataId)?.records?.length) attachData(project, into.dataset);
-        setNote(`${created.records.length} records went into your form “${into.dataset.name}”: ${into.filled} of its ${form.fields.length} questions were found in ${file.name}${into.added ? `, and the file's other ${into.added} columns were added after them` : ''}.${into.empty.length ? ` Not found, so still empty: ${into.empty.join(', ')}.` : ''}`);
-        setBusy('');
-        return;
-      }
-      newDataset(created.name, created.fields, created.records, {sourceSnapshot:created.sourceSnapshot});
-      setNote(/\.sav$/i.test(file.name)
-        ? `Imported ${created.records.length} records and ${created.fields.length} variables from SPSS, value labels kept as choices.`
-        : `Imported ${created.records.length} records and ${created.fields.length} columns from ${file.name}.`);
-    } catch (e) {
-      setError(e.message || 'Import failed — check the file and try again.');
-    }
-    setBusy('');
+    if(!file)return;
+    const owner=account?.uid,projectId=open||null;
+    setBusy('import');setError('');setNote('');setImportPreview(null);
+    try{
+      const created=await readDataFile(file);
+      if(getStore('account',null)?.uid!==owner||scopeRef.current!==open)return;
+      // Only a form belonging to the opened project can be a candidate;
+      // opening another project's dataset deliberately does not import there.
+      const eligible=d=>d&&!d.records?.length&&(d.projectId||null)===(projectId||null);
+      const form=eligible(dataset)?dataset:files.mine.find(d=>d.proposalId&&eligible(d));
+      const into=form?fillForm(normalizeDataset(form),created):null;
+      setImportPreview({owner,projectId,created,form,into,fileName:file.name});
+    }catch(e){setError(e.message||'Import failed — check the file and try again.');}
+    finally{setBusy('');}
   };
-
+  const confirmImport=mode=>{
+    const p=importPreview;
+    if(!p)return;
+    if(getStore('account',null)?.uid!==p.owner||(open||null)!==p.projectId){setImportPreview(null);setError('The account or project changed. Please select the file again.');return;}
+    if(mode==='map'&&p.into){
+      const current=getStore('datasets',[]).find(d=>d?.id===p.form.id);
+      if(!current||current.records?.length||(current.projectId||null)!==p.projectId||JSON.stringify(normalizeDataset(current).fields)!==JSON.stringify(normalizeDataset(p.form).fields)){
+        setError('The form changed after this preview. Select the file again; no records were imported.');setImportPreview(null);return;
+      }
+      persist(p.into.dataset);setActiveId(p.into.dataset.id);setTab('records');
+      const project=getStore('projects',[]).find(x=>x?.id===p.into.dataset.projectId);
+      if(project&&project.dataId!==p.into.dataset.id&&!getStore('datasets',[]).find(d=>d.id===project.dataId)?.records?.length)attachData(project,p.into.dataset);
+      setNote(`${p.created.records.length} records imported after confirmation. ${p.into.filled} matched variables; ${p.into.added} additional columns. Original file values retained in the source snapshot.`);
+    }else{
+      const created=newDataset(p.created.name,p.created.fields,p.created.records,{sourceSnapshot:p.created.sourceSnapshot});
+      if(created)setNote(`Imported ${p.created.records.length} records and ${p.created.fields.length} columns as a separate dataset; the old form was not changed.`);
+    }
+    setImportPreview(null);
+  };
+  const preview=importPreview&&<section className="card space-y-3" data-import-preview>
+    <h2 className="text-lg font-extrabold">Review the import</h2>
+    <p className="text-sm">{importPreview.fileName} · {importPreview.created.records.length} records · {importPreview.created.fields.length} columns. No data have been saved yet.</p>
+    {importPreview.into?<><p className="font-semibold">Proposed mapping into {importPreview.form.name}</p><ul className="divide-y divide-line rounded-xl border border-line px-3">{importPreview.into.mapping.map((row,i)=><li key={i} className="py-2 text-sm"><b>{row.question}</b><p>{row.source?'From: '+row.source:'Not matched — remains empty'}</p>{(row.fromType!==row.toType||row.optionsChanged)&&<p className="text-amber-800">Review schema change: {row.fromType} → {row.toType}{row.optionsChanged?' · choice options expanded':''}.</p>}</li>)}</ul>{importPreview.into.extraColumns.length>0&&<p className="text-sm">Extra columns to keep: {importPreview.into.extraColumns.join(', ')}</p>}<button className="btn-primary w-full" onClick={()=>confirmImport('map')}>Confirm mapping and import</button></>:importPreview.form?<p className="text-amber-800">Too few form questions match these columns. Import as a separate dataset rather than changing the form.</p>:null}
+    <button className={importPreview.into?'btn-soft w-full':'btn-primary w-full'} onClick={()=>confirmImport('separate')}>Import as a separate dataset</button>
+    <button className="btn-ghost w-full" onClick={()=>setImportPreview(null)}>Cancel import</button>
+    <p className="muted text-xs">The source snapshot is retained for audit. No existing records are overwritten.</p>
+  </section>;
   const saveRecord = () => {
     const problems = validateRecord(dataset.fields, values);
     setErrors(problems);
@@ -247,6 +266,7 @@ export default function Data() {
           Privacy: {DATA_PRIVACY}
         </p>
         <ErrorNote error={error} />
+        {preview}
         {note && <p className="text-sm font-semibold text-green-700">{note}</p>}
         <section className="card space-y-3">
           <h2 className="text-lg font-extrabold">Start a dataset</h2>
@@ -271,7 +291,7 @@ export default function Data() {
           />
           <p className="muted text-[13px] font-semibold leading-relaxed">
             SPSS value labels become choice options; Excel columns get their types inferred.
-            A file imported beside an empty form from your proposal fills that form.
+            If a file matches an empty proposal form, review the column mapping before deciding whether to fill it.
           </p>
           {proposals.filter((p) => p.variables?.trim()).map((p) => (
             <button key={p.id} className="btn-soft w-full justify-between px-4" onClick={() => fromProposal(p)}>
@@ -311,10 +331,12 @@ export default function Data() {
   return (
     <Page pick="data" title={dataset.name} subtitle={`${dataset.records.length} records · ${dataset.fields.length} fields`}>
       <ErrorNote error={error} />
+      {preview}
       {note && <p className="text-sm font-semibold text-green-700">{note}</p>}
 
+      {dataset.records.length>0&&(!open||dataset.projectId===open)&&<Link className="btn-primary w-full" to={workflowToolUrl('/analysis?data='+encodeURIComponent(dataset.id),open,'data')}><BarChart3 size={18}/> Review quality and analyse</Link>}
       <div className="flex flex-wrap gap-2">
-        <button className="chip bg-slate-100 text-slate-600" onClick={() => setActiveId(null)}>← Datasets</button>
+        <button className="chip bg-slate-100 text-slate-600" onClick={() => {setActiveId(null);setImportPreview(null);}}>← Datasets</button>
         {[['entry', 'Data entry'], ['records', 'Records'], ['form', 'Form builder'], ['summary', 'Summary']].map(([id, label]) => (
           <button
             key={id}
@@ -326,7 +348,7 @@ export default function Data() {
         ))}
       </div>
 
-      {!dataset.records.length && (
+      {!dataset.records.length && (!open || (dataset.projectId||null)===open) && (
         <button className="btn-soft w-full" disabled={busy === 'import'} onClick={() => fileRef.current?.click()}>
           {busy === 'import' ? <Loader2 size={18} className="animate-spin" /> : <FileUp size={18} />}
           Fill this form from Excel / CSV / SPSS (.sav)

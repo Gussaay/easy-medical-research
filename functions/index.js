@@ -39,6 +39,7 @@ import {
 import { runThrough } from './gateway.js';
 import { writingRoute } from './writingRoutes.js';
 import { deleteMyAccount } from './deleteAccount.js';
+import { LinkError, makeReviewThrottle, reviewLinkService } from './reviewLinks.js';
 
 initializeApp();
 const db = getFirestore();
@@ -869,4 +870,21 @@ export const aiKeysAdmin = onCall(
 export const deleteAccount = onCall(
   { timeoutSeconds: 300, memory: '512MiB', maxInstances: 3, cors: true },
   (request) => deleteMyAccount(db, request),
+);
+
+
+// A deliberately independent, bounded service. Only the two guest operations
+// accept an unauthenticated caller, and they require an unexpired bearer token.
+const runReviewLink = reviewLinkService(db);
+const throttleReview = makeReviewThrottle();
+export const reviewLinks = onCall(
+  { timeoutSeconds: 25, memory: '256MiB', maxInstances: 3, concurrency: 10, cors: true },
+  async (request) => {
+    try { throttleReview(request); return await runReviewLink(request); }
+    catch (e) {
+      if (e instanceof LinkError) throw new HttpsError(e.code, e.message);
+      // Do not log review content, tokens, or third-party text.
+      throw new HttpsError('internal', 'The review service is temporarily unavailable.');
+    }
+  },
 );

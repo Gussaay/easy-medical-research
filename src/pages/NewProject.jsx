@@ -5,6 +5,7 @@ import { Page } from '../components/ui.jsx';
 import StartChoices from '../components/StartChoices.jsx';
 import { beginningById, beginningOf, pathwayById, routeFor } from '../lib/pathways.js';
 import { EMPTY_GUIDE, createProject } from '../lib/projects.js';
+import { projectToolUrl } from '../lib/projectscope.js';
 import { track, trackStep } from '../lib/analytics.js';
 import { useArabic } from '../lib/lang.js';
 
@@ -32,7 +33,7 @@ export default function NewProject() {
       track('route_chosen', { ...where, steps: route.length });
       trackStep('step_reached', { ...where, step: route[0].id, index: 0, total: route.length });
     }
-    navigate(`/project/${project.id}`, { replace: true });
+    navigate(picked.id === 'existing-proposal' ? projectToolUrl('/proposal?import=1', project.id) : `/project/${project.id}`, { replace: true });
   };
 
   return (
@@ -61,7 +62,7 @@ export default function NewProject() {
             value={name}
             dir="auto"
             onChange={(e) => setName(e.target.value)}
-            placeholder={L('For example: Zinc in childhood diarrhoea', 'مثال: الزنك في إسهال الأطفال')}
+            placeholder={L('For example: Quality of neonatal care', 'مثال: جودة رعاية حديثي الولادة')}
           />
         </label>
         <button type="submit" disabled={!name.trim() || !picked} className="btn-primary min-h-[52px] w-full text-[16px]">

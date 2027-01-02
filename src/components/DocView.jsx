@@ -6,9 +6,9 @@ const rich = (t) => String(t).split(/(\*\*[^*]+\*\*)/g).map((x, i) => (x.startsW
 const LABEL = 'min-w-[7.5rem] [overflow-wrap:normal]';
 
 /** A document written in the app's simple markdown, shown as it will print: headings, lists and tables. */
-export default function DocView({ text, label }) {
+export default function DocView({ text, label, page = false }) {
   return (
-    <div role="document" aria-label={label} tabIndex={0} data-numerals="latin" className="max-h-[560px] space-y-2 overflow-y-auto rounded-[14px] border border-line bg-white p-4 text-[14px] leading-6 text-slate-900 dark:bg-slate-900 dark:text-slate-100">
+    <div role="document" aria-label={label} tabIndex={0} data-numerals="latin" className={page ? "space-y-3 font-serif text-[16px] leading-[1.7] text-slate-900" : "max-h-[560px] space-y-2 overflow-y-auto rounded-[14px] border border-line bg-white p-4 text-[14px] leading-6 text-slate-900 dark:bg-slate-900 dark:text-slate-100"}>
       {withTables(text).map((x, i) => {
         if (x.rows) return (
           <div key={i} className="overflow-x-auto"><table className="w-full border-collapse [overflow-wrap:break-word] text-[13px] leading-5">

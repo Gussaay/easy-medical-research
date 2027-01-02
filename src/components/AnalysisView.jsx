@@ -208,9 +208,9 @@ export function ResultsHistory({ items, onOpen, onRemove }) {
         <div key={h.id} className="flex items-center gap-2 rounded-2xl bg-slate-50 p-2.5">
           <p className="min-w-0 flex-1 text-sm leading-snug">
             <span className="font-semibold">{h.name}</span>
-            <span className="muted block text-xs">{h.summary}</span>
+            <span className="muted block text-xs">{h.summary}</span>{h.stale&&<span className="block text-xs font-semibold text-amber-800">Older dataset version or unversioned result — re-run</span>}{h.fp&&<span className="muted block text-xs">Fingerprint {h.fp.input}-{h.fp.result}</span>}
           </p>
-          <button className="btn-soft shrink-0 !min-h-[36px] px-3 text-xs" onClick={() => onOpen(h.spec)}>Open</button>
+          <button className="btn-soft shrink-0 !min-h-[36px] px-3 text-xs" onClick={() => onOpen(h.spec)}>Re-run</button>
           <button className="btn-ghost shrink-0 !min-h-[36px] px-2" aria-label="Remove" onClick={() => onRemove(h.id)}><Trash2 size={15} /></button>
         </div>
       ))}

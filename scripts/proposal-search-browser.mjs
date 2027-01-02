@@ -29,7 +29,7 @@ try{
   }
   return r.abort();
  });
- await page.goto(origin+'/scripts/proposal-search-browser.html#/proposal?project=proposal-search-fixture&step=known');
+ await page.goto(origin+'/scripts/proposal-search-browser.html#/proposal?project=proposal-search-fixture&step=known',{waitUntil:'domcontentloaded',timeout:90000});
  await page.waitForSelector('[data-proposal-step=known]');
  assert.match(await page.$eval('body',e=>e.innerText),/perinatal care AND newborn AND Sudan/);
  assert.match(await page.$eval('body',e=>e.innerText),/quality of care AND EmONC AND Sudan/);

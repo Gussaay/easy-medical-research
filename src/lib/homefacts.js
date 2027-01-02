@@ -4,6 +4,7 @@ import { projectToolUrl } from './projectscope.js';
 import { PAGE_NAMES, placeTo } from './lastplace.js';
 import { doneIn, pathwayById, positionIn, routeFor, stageById, stagesFor } from './pathways.js';
 import { studyOf } from './studies.js';
+import { milestoneFor } from './projectMilestones.js';
 import { countWords } from './checkcount.js';
 import { uniqueWorks } from './recordQuality.js';
 
@@ -55,16 +56,16 @@ export function nextTask(x, count = null, notes = null, stopped = null) {
   }
   if (notes?.journal && !(notes.journal.to === '/portfolio' && (x.guide?.log || []).some((l) => l.step === 'portfolio'))) {
     const pub = stagesFor(route, studyOf(x)).find((y) => y.id === 'publish');
-    return { ...notes.journal, to: projectToolUrl(notes.journal.to, x.id), stageEn: `Stage ${pub.n}, ${pub.en}`, stageAr: `المرحلة ${pub.n}، ${pub.ar}`, done: false };
+    return { ...notes.journal, to: projectToolUrl(notes.journal.to, x.id), stageEn: milestoneFor(pub)?.en || pub.en, stageAr: milestoneFor(pub)?.ar || pub.ar, done: false };
   }
   if (!step) return { ...none, to, en: 'All steps done', ar: 'اكتملت كل الخطوات', button: 'Open it', buttonAr: 'افتحه', done: true };
   const st = stagesFor(route, studyOf(x)).find((y) => y.id === step.stage);
-  const place = { to: `${to}?stage=${st.id}`, stageEn: `Stage ${st.n}, ${st.en}`, stageAr: `المرحلة ${st.n}، ${st.ar}`, done: false };
+  const place = { to: `${to}?stage=${st.id}`, stageEn: milestoneFor(st)?.en || st.en, stageAr: milestoneFor(st)?.ar || st.ar, done: false };
   // Where the person stopped comes before where the route would send them.
   const at = stopped && stagesFor(route, studyOf(x)).find((y) => y.id === stageById(stopped.stage)?.id);
   if (at && (stopped.page || at.id !== st.id)) {
     const name = PAGE_NAMES[stopped.page];
-    return { to: placeTo(x.id, { ...stopped, stage: at.id }), stageEn: `Stage ${at.n}, ${at.en}`, stageAr: `المرحلة ${at.n}، ${at.ar}`, done: false, en: name ? name[0] : 'Where you stopped', ar: name ? name[1] : 'حيث توقفت', button: 'Carry on', buttonAr: 'تابع' };
+    return { to: placeTo(x.id, { ...stopped, stage: at.id }), stageEn: milestoneFor(at)?.en || at.en, stageAr: milestoneFor(at)?.ar || at.ar, done: false, en: name ? name[0] : 'Where you stopped', ar: name ? name[1] : 'حيث توقفت', button: 'Carry on', buttonAr: 'تابع' };
   }
   // An uploaded paper is improved on one page, chapter by chapter, not one check at a time.
   if (step.improve && x.manuscript?.analysis && count?.open) {

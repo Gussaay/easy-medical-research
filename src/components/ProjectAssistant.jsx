@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { ArrowRight, Bell, Clock, Lightbulb, Loader2, MessageCircle, PartyPopper, Send, Trash2, X } from 'lucide-react';
+import { ArrowRight, Bell, Clock, Lightbulb, Loader2, MessageCircle, Send, Trash2, X } from 'lucide-react';
 import { Sheet } from './ui.jsx';
 import { getStore, setStore, useStore } from '../lib/store.js';
 import { ask, hasKey } from '../lib/ai.js';
@@ -11,6 +11,7 @@ import { MEMORY_ENABLED } from '../lib/projectMemory.js';
 import { getManuscriptText, useEntry } from '../lib/manudoc.js';
 import { dataFacts, projectDataset } from '../lib/projectdata.js';
 import { STAGES } from '../lib/pathways.js';
+import { milestoneFor } from '../lib/projectMilestones.js';
 import { planFor } from '../lib/pathlist.js';
 import {
   assistantContext, assistantCounts, assistantPrompt, referenceCountAnswer, repairCounts,
@@ -18,10 +19,8 @@ import {
 import { projectDigest } from '../lib/digest.js';
 import { savedCount } from '../lib/checkcount.js';
 import { openPanel, usePanelOpen } from '../lib/panels.js';
-import { STALL_DAYS, daysOn, isStalled, progressNudge } from '../lib/nudge.js';
+import { STALL_DAYS, daysOn, progressNudge } from '../lib/nudge.js';
 import { allowReminders, canRemind } from '../lib/reminders.js';
-
-const DAY = 24 * 3600 * 1000;
 
 const KEY = 'assistantChat';
 const KEEP = 30;
@@ -50,35 +49,10 @@ export default function ProjectAssistant({ project, path, start, route, index, p
   // The guide part: how far along, what is next, and a nudge when the project stalls.
   const nudge = progressNudge({ route, index, pct });
   const [seen] = useStore('stepSeen', {});
-  const [snooze] = useStore('stallSnooze', {});
   const [settings] = useStore('settings', {});
   const record = (seen || {})[project.id];
   const days = route[index] ? daysOn(record, route[index].id) : 0;
-  const stalled = Boolean(route[index]) && isStalled(record, route[index].id, Date.now(), (snooze || {})[project.id]);
-  const seenKey = `era:stall:${project.id}:${route[index]?.id || ''}`;
-  const [bubble, setBubble] = useState(''); // '', 'stall' or 'moved'
-  useEffect(() => {
-    let shown = false;
-    try { shown = Boolean(sessionStorage.getItem(seenKey)); } catch { /* storage blocked */ }
-    if (stalled && !shown) setBubble('stall');
-  }, [stalled, seenKey]);
-  // A step marked done or skipped: say how far along, and what comes next, for a few seconds.
-  const last = useRef(index);
-  useEffect(() => {
-    if (index > last.current && route.length) {
-      setBubble('moved');
-      const t = setTimeout(() => setBubble((b) => (b === 'moved' ? '' : b)), 7000);
-      last.current = index;
-      return () => clearTimeout(t);
-    }
-    last.current = index;
-    return undefined;
-  }, [index]); // eslint-disable-line react-hooks/exhaustive-deps
-  const dismiss = (days = 0) => {
-    try { sessionStorage.setItem(seenKey, '1'); } catch { /* storage blocked */ }
-    if (days) setStore('stallSnooze', { ...(getStore('stallSnooze', {}) || {}), [project.id]: Date.now() + days * DAY });
-    setBubble('');
-  };
+  // Keep contextual guidance within the assistant; do not cover the user's work with popups.
   const [native, setNative] = useState(false);
   useEffect(() => { canRemind().then(setNative); }, []);
   const toggleRemind = async () => {
@@ -90,7 +64,6 @@ export default function ProjectAssistant({ project, path, start, route, index, p
   const put = (list) => setStore(KEY, { ...(getStore(KEY, {}) || {}), [project.id]: list.slice(-KEEP) });
   const step = route[index];
   // The stage page and the assistant count the same steps: this stage's own.
-  const inStage = step ? route.filter((s) => s.stage === step.stage) : [];
   const ms = project.manuscript;
   const gaps = useMemo(() => (ms?.analysis ? planFor(project.pathway, ms.analysis.gaps || []).main : []), [project.pathway, ms?.analysis]);
   const [counts] = useStore('checkCounts', {});
@@ -150,41 +123,11 @@ export default function ProjectAssistant({ project, path, start, route, index, p
   };
   const dot = { bad: 'bg-red-500', warn: 'bg-amber-500', info: 'bg-[rgb(var(--mod-solid))]' };
   const waiting = digest.filter((d) => d.tone !== 'info').length;
-  const done = log.filter((l) => l.kind === 'done').length;
 
   return (
     <>
-      {bubble && nudge && (
-        <div role="status" className={`mod-${path.tone} fixed start-4 z-30 w-[min(22rem,calc(100vw-2rem))] rounded-[18px] border border-line bg-card p-3.5 shadow-lg bottom-[calc(4.75rem+env(safe-area-inset-bottom))]`}>
-          <button type="button" onClick={() => dismiss()} className="absolute end-1.5 top-1.5 grid h-9 w-9 place-items-center rounded-full text-slate-500" aria-label={L('Close', 'إغلاق')}>
-            <X size={16} aria-hidden="true" />
-          </button>
-          {bubble === 'moved' ? (
-            <p className="flex items-start gap-2 pe-8 text-[14px] leading-5">
-              <PartyPopper size={18} className="mod-ink mt-0.5 shrink-0" aria-hidden="true" />
-              <span><span className="font-semibold">{L('Well done.', 'أحسنت.')}</span> {L(nudge.en, nudge.ar)}.</span>
-            </p>
-          ) : (
-            <>
-              <p className="flex items-center gap-2 pe-8 text-[13px] font-semibold text-amber-800 dark:text-amber-200">
-                <Clock size={16} aria-hidden="true" /> {L(`${days} days on this step`, `${days} أيام على هذه الخطوة`)}
-              </p>
-              <p className="mt-1 text-[15px] font-semibold leading-6">{L(`Now: ${step?.en}`, `الآن: ${step?.ar}`)}</p>
-              {((arabic ? step?.tipsAr : step?.tips) || [])[0] && (
-                <p className="mt-1 text-[14px] leading-5">{L('A small first move: ', 'خطوة أولى صغيرة: ')}{(arabic ? step.tipsAr : step.tips)[0]}</p>
-              )}
-              <div className="mt-2.5 flex flex-wrap gap-2">
-                <button type="button" onClick={() => { dismiss(); setOpen(true); }} className="mod-solid inline-flex min-h-[44px] items-center gap-1.5 rounded-full px-4 text-[14px] font-semibold">
-                  {L('Help me start', 'ساعدني أبدأ')} <ArrowRight size={16} className="flip-rtl" aria-hidden="true" />
-                </button>
-                <button type="button" onClick={() => dismiss(1)} className="btn-ghost min-h-[44px] px-3 text-[14px]">{L('Tomorrow', 'غدًا')}</button>
-              </div>
-            </>
-          )}
-        </div>
-      )}
       {slot && !inMenu && createPortal(
-        <button type="button" data-open-assistant onClick={() => { setOpen(true); if (bubble) dismiss(); }} title={L('Assistant', 'المساعد')}
+        <button type="button" data-open-assistant onClick={() => setOpen(true)} title={L('Assistant', 'المساعد')}
           className={`mod-${path.tone} mod-soft relative grid h-11 w-11 shrink-0 place-items-center rounded-full`}
           aria-label={L('Open the assistant', 'افتح المساعد')}>
           <MessageCircle size={20} aria-hidden="true" />
@@ -206,13 +149,13 @@ export default function ProjectAssistant({ project, path, start, route, index, p
             <p className="text-[14px] leading-5">
               {route.length
                 ? step
-                  ? L(`Stage ${STAGES.find((s) => s.id === step.stage)?.n}: ${STAGES.find((s) => s.id === step.stage)?.en}, step ${inStage.indexOf(step) + 1} of ${inStage.length}. ${done} of all ${route.length} steps done.`, `المرحلة ${STAGES.find((s) => s.id === step.stage)?.n}: ${STAGES.find((s) => s.id === step.stage)?.ar}، الخطوة ${inStage.indexOf(step) + 1} من ${inStage.length}. أنجزت ${done} من كل الخطوات الـ${route.length}.`)
-                  : L(`You covered all ${route.length} steps.`, `أنهيت الخطوات الـ${route.length} كلها.`)
+                  ? L(`${milestoneFor(step.stage)?.en || ''} · ${step.en}`, `${milestoneFor(step.stage)?.ar || ''} · ${step.ar}`)
+                  : L('Your current workflow is complete.', 'اكتمل مسار عملك الحالي.')
                 : L('Pick where to start, and I can help from there.', 'اختر من أين تبدأ، وسأساعدك من هناك.')}
             </p>
             {route.length > 0 && (
               <span className="mt-2 block h-1.5 overflow-hidden rounded-full bg-[rgb(var(--mod-solid)/0.18)]" aria-hidden="true">
-                <span className="mod-rule block h-full rounded-full" style={{ width: `${Math.round(((step ? index : route.length) / route.length) * 100)}%` }} />
+                <span className="mod-rule block h-full rounded-full" style={{ width: `${pct}%` }} />
               </span>
             )}
             {nudge?.step && <p className="mt-2 text-[14px] font-semibold leading-5">{L(nudge.en, nudge.ar)}</p>}

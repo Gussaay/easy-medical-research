@@ -2,7 +2,7 @@ import { Link } from 'react-router-dom';
 import { Check, ChevronRight, ClipboardList, FilePenLine, FileText, Lightbulb, Send, Workflow } from 'lucide-react';
 import { beginningsShown, pathwayById } from '../lib/pathways.js';
 
-const ICON = { idea: Lightbulb, data: ClipboardList, draft: FilePenLine, finished: Send, review: Workflow, case: FileText };
+const ICON = { idea: Lightbulb, 'existing-proposal': FilePenLine, data: ClipboardList, draft: FilePenLine, finished: Send, review: Workflow, case: FileText };
 
 /**
  * "What do you have?": the one question new work starts from. On Home and with no project

@@ -1,0 +1,44 @@
+import {createServer} from 'vite';
+import puppeteer from 'puppeteer-core';
+import assert from 'node:assert/strict';
+import {mkdtemp,writeFile,rm} from 'node:fs/promises';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+const dir=await mkdtemp(join(tmpdir(),'emr-proposal-import-'));
+const text='Title\nImported title\n\nBackground\nThis exact imported background [1].\n\n# Local appendix\nUnusual original section.\n\nReferences\n1. An original source.';
+const fixture=join(dir,'proposal.txt');await writeFile(fixture,text);
+const server=await createServer({server:{host:'127.0.0.1',port:0,strictPort:true,hmr:false}});await server.listen();
+const origin='http://127.0.0.1:'+server.httpServer.address().port;
+const browser=await puppeteer.launch({executablePath:process.env.CHROMIUM_PATH||'/usr/bin/chromium',args:['--no-sandbox','--disable-dev-shm-usage']});
+let page;
+try{
+ page=await browser.newPage();page.setDefaultTimeout(60000);await page.setViewport({width:390,height:844});
+ const errors=[];page.on('pageerror',e=>errors.push(e.message));await page.setRequestInterception(true);
+ page.on('request',r=>{const u=new URL(r.url());if(u.origin===origin||['data:','blob:'].includes(u.protocol))return r.continue();return r.abort();});
+ await page.goto(origin+'/scripts/proposal-search-browser.html#/proposal?project=proposal-search-fixture&import=1',{waitUntil:'domcontentloaded',timeout:90000});
+ await page.waitForSelector('[data-proposal-import]');console.log('Import route opened');
+ await (await page.$('[data-proposal-import] input[type=file]')).uploadFile(fixture);
+ await page.waitForFunction(t=>document.querySelector('[data-proposal-import] textarea')?.value===t,{},text);console.log('Text file read');
+ await page.waitForFunction(()=>[...document.querySelectorAll('[data-proposal-import] button')].some(b=>b.textContent.includes('Review suggested headings')&&!b.disabled));
+ await page.$eval('[data-proposal-import]',e=>[...e.querySelectorAll('button')].find(b=>b.textContent.includes('Review suggested headings')).click());console.log('Mapping requested');
+ await page.waitForFunction(()=>[...document.querySelectorAll('[data-proposal-import] button')].some(b=>b.textContent.includes('Save imported draft & review in proposal')&&!b.disabled));
+ await page.$eval('[data-proposal-import]',e=>[...e.querySelectorAll('button')].find(b=>b.textContent.includes('Save imported draft & review in proposal')).click());
+ await page.waitForSelector('[data-proposal-phase=question]');console.log('Imported');
+ const s=await page.evaluate(()=>JSON.parse(localStorage.getItem('era:proposals')));
+ assert.equal(s.length,1);assert.equal(s[0].projectId,'proposal-search-fixture');assert.equal(s[0].importOriginals[0].text,text);
+ assert.ok(s[0].guideParts.some(x=>x.text==='Unusual original section.'));
+ assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('era:projects')).length),2);
+ assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
+ await page.goto(origin+'/scripts/proposal-search-browser.html#/proposal?text=1',{waitUntil:'domcontentloaded',timeout:90000});
+ await page.reload({waitUntil:'domcontentloaded',timeout:90000});
+ await page.waitForFunction(()=>[...document.querySelectorAll('button')].some(b=>b.textContent.trim()==='Thesis proposal (MSc / PhD)'));
+ await page.evaluate(()=>[...document.querySelectorAll('button')].find(b=>b.textContent.trim()==='Thesis proposal (MSc / PhD)').click());
+ await page.waitForSelector('[data-proposal-phase=question]');console.log('New proposal opened');
+ assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('era:projects')).length),3);
+ const fresh=await page.evaluate(()=>JSON.parse(localStorage.getItem('era:proposals')));
+ assert.equal(fresh.length,2);assert.ok(fresh.find(x=>x.projectId!=='proposal-search-fixture')?.projectId);
+ assert.ok(await page.$('[data-testid=guide-proposal]'));
+ assert.deepEqual(errors,[]);
+ console.log('PASS actual mobile .txt upload mapped and preserved original existing proposal, one same project; also created one new project and proposal via standalone entry.');
+}catch(e){if(page)console.error('Fixture:',(await page.$eval('body',x=>x.innerText).catch(()=>'' )).slice(0,2500));throw e;}
+finally{await browser.close();await server.close();await rm(dir,{recursive:true,force:true});}

@@ -25,10 +25,12 @@ jobs:
       - run: npm run build
       # Only local synthetic accounts. Neither credentials nor deploy commands.
       - run: npm install --prefix "$RUNNER_TEMP/firebase-tools" firebase-tools@14.27.0
+      - name: Install callable dependencies for isolated reviewer security checks
+        run: npm ci --prefix functions --omit=dev
       - run: |
           "$RUNNER_TEMP/firebase-tools/node_modules/.bin/firebase" emulators:exec \
             --config firebase.test.json --only firestore --project demo-era \
-            'node --import ./scripts/test-network-guard.mjs --test tests/firestore.rules.test.mjs && node --import ./scripts/test-network-guard.mjs scripts/cloud-generation-emulator-test.mjs'
+            'node --import ./scripts/test-network-guard.mjs --test tests/firestore.rules.test.mjs && node --import ./scripts/test-network-guard.mjs scripts/cloud-generation-emulator-test.mjs && node scripts/review-links-firestore-test.mjs'
       - name: Install isolated browser test tools
         run: npm install --prefix "$RUNNER_TEMP/browser-tools" playwright-core@1.66.1 @sparticuz/chromium@158.0.1
       - name: Test signed-in mobile viewport and desktop sync
@@ -41,6 +43,22 @@ jobs:
             --config firebase.browser-test.json --only auth,firestore --project demo-era \
             'VITE_FIREBASE_EMULATOR=1 npm run dev -- --port 5199 --strictPort > /tmp/era-vite.log 2>&1 & pid=$!; trap "kill $pid" EXIT; sleep 4; node scripts/sync-e2e.cjs "$SYNC_EVIDENCE" && UX_SCREENSHOT_DIR="$SYNC_EVIDENCE" node scripts/ux-workflow-browser.cjs && node scripts/project-memory-sync-e2e.cjs'
           node scripts/manuscript-version-browser.mjs
+      - name: Verify consolidated proposal, evidence, downloads and reviewer routes
+        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && startsWith(github.head_ref, 'dot/research-coordinated-rollout-')
+        timeout-minutes: 25
+        run: |
+          export PLAYWRIGHT_MODULE="$RUNNER_TEMP/browser-tools/node_modules/playwright-core"
+          export CHROMIUM_PATH="$(node --input-type=module -e "import c from '$RUNNER_TEMP/browser-tools/node_modules/@sparticuz/chromium/build/index.js'; console.log(await c.executablePath())")"
+          node scripts/project-milestones-browser.mjs
+          node scripts/proposal-phases-browser.mjs
+          node scripts/proposal-import-browser.mjs
+          node scripts/proposal-search-browser.mjs
+          node scripts/research-quality-browser.mjs
+          node scripts/evidence-workspace-browser.mjs
+          node scripts/document-activity-browser.mjs
+          "$RUNNER_TEMP/firebase-tools/node_modules/.bin/firebase" emulators:exec \
+            --config firebase.browser-test.json --only auth,firestore --project demo-era \
+            'VITE_FIREBASE_EMULATOR=1 npm run dev -- --port 5199 --strictPort > /tmp/era-review-vite.log 2>&1 & pid=$!; trap "kill $pid" EXIT; sleep 4; ERA_REVIEW_FULL_APP=1 node scripts/review-links-browser.mjs && node scripts/review-links-browser.mjs'
 
   # Artifact-only build on the owner's coordinated candidate. The key is
   # used only for this repository's trusted branch, never a fork or arbitrary PR.

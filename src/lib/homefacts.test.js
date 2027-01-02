@@ -27,7 +27,7 @@ test('the next task names its stage and opens the page that holds it, in one tap
   const started = { id: 'p1', pathway: 'develop', guide: { start: 'topic', log: [{ step: 'question', kind: 'done' }, { step: 'known', kind: 'skip' }] } };
   const t = nextTask(started);
   assert.equal(t.to, '/project/p1?stage=proposal');
-  assert.equal(t.stageEn, 'Stage 3, Protocol');
+  assert.equal(t.stageEn, 'Proposal');
   assert.equal(t.en, 'Write the proposal');
   assert.equal(projectPct(started), Math.round((2 / 13) * 100));
 });

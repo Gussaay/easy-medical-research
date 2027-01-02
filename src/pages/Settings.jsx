@@ -15,6 +15,7 @@ import { exportLocalResearch, exportPreviousResearch, inspectForRestore, preview
 import { APP_VERSION, IS_NATIVE } from '../lib/appVersion.js';
 import { APK_DOWNLOAD_URL, checkForUpdates, downloadApk, restartNow } from '../lib/appUpdate.js';
 import { useAppUpdate } from '../components/AppUpdate.jsx';
+import ReviewLinkSettings from '../components/review/ReviewLinkSettings.jsx';
 
 const EXAMPLE = [
   { id: 'demo-1', title: 'Oral zinc for treating diarrhoea in children (example)', authors: [{ family: 'Lazzerini', given: 'M' }, { family: 'Wanzira', given: 'H' }], year: 2016, journal: 'Cochrane Database of Systematic Reviews', abstract: 'Example entry: zinc supplementation may shorten diarrhoea duration in children over six months. Replace with your own saved papers.', doi: '', tags: ['example'], note: 'Demo project — delete anytime.' },
@@ -97,6 +98,7 @@ export default function Settings() {
       <ShareUsage L={L} />
 
       <YourData L={L} />
+      <ReviewLinkSettings L={L} />
 
       <AppVersionCard L={L} />
 

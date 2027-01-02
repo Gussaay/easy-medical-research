@@ -58,7 +58,7 @@ test('Each step starts from the one before it, and the last one is a full docume
     'Fill in [name of the ethics committee] in “Ethical considerations”', 'Fill in [name] in the consent form', 'Fill in [list the known side effects] in the consent form', 'Fill in [telephone number] in the consent form',
   ]);
   const y = setFields({ ...x, cover: { author: 'Dr A', phone: '0100' } }, { harms: 'Vomiting in a few children.' }, papers);
-  assert.deepEqual(openPoints(y, papers).length, 1);
+  assert.deepEqual(openPoints(y, papers).length, 2, 'the newly edited harms field reopens the reviewed design');
   assert.match(consentForm(y), /The possible harms are: Vomiting in a few children\./);
   assert.equal(x.variables.split('\n')[0], 'Duration of diarrhoea', 'the data form reads the same variables');
 });

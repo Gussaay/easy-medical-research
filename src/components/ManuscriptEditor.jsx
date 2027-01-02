@@ -18,7 +18,9 @@ import { isTableRow } from '../lib/tables.js';
 import { docFile } from '../lib/figurefiles.js';
 import { findRanges, paintMatches, stepMatch } from '../lib/findtext.js';
 import { figuresKey } from '../lib/figures.js';
-import { saveToDevice } from '../lib/saveFile.js';
+import { exportDocument } from '../lib/saveFile.js';
+import DownloadActivity from './DownloadActivity.jsx';
+import { ManuscriptReviewLinks } from './review/ReviewLinks.jsx';
 import { hasKey } from '../lib/ai.js';
 import { BeforeAfter, lostTokens, safeParaphrase } from './SafeParaphrase.jsx';
 import WritingHistory from './WritingHistory.jsx';
@@ -237,9 +239,12 @@ function Editor({ open, onClose, project, focusId, L }) {
       const current = settle() || getDoc(project.id, project.manuscript?.name);
       const name = (project.manuscript?.name || project.name || 'paper').replace(/\.(pdf|docx|txt|md)$/i, '').replace(/[\\/:*?"<>|]/g, '_');
       const scope = intakeScope(project.id);
-      const blob = await docFile(project.id, current, { clean, title: name, requireOriginal: wordFile && !reconstruct, reconstruct });
-      checkIntakeScope(scope);
-      setExportStatus(await saveToDevice(blob, `${name} ${clean ? 'clean' : 'tracked changes'}${reconstruct ? ' (rebuilt)' : ''}.docx`));
+      setExportStatus(await exportDocument(`${name} ${clean ? 'clean' : 'tracked changes'}${reconstruct ? ' (rebuilt)' : ''}.docx`, async () => {
+        checkIntakeScope(scope);
+        const blob = await docFile(project.id, current, { clean, title: name, requireOriginal: wordFile && !reconstruct, reconstruct });
+        checkIntakeScope(scope);
+        return blob;
+      }, { projectId: project.id, artifact: clean ? 'manuscript' : 'manuscript tracked changes', version: String(current.at || scope.uploadedAt || ''), retain: true }));
     } catch (e) {
       setExportError(e.message || String(e));
       if (wordFile && !reconstruct) setAllowRebuild(true);
@@ -367,6 +372,7 @@ function Editor({ open, onClose, project, focusId, L }) {
       actions={doc && (
         <>
           <button type="button" onClick={() => { settle(); setExportError(''); setExportStatus(''); setOut(true); }} aria-label={L('Download', 'تنزيل')} title={L('Download', 'تنزيل')} className="inline-flex h-10 shrink-0 items-center gap-1.5 rounded-full px-2.5 text-[14px] font-semibold text-brand-800 hover:bg-surface-wash"><Download size={19} aria-hidden="true" /> <span className="max-[430px]:sr-only">{L('Download', 'تنزيل')}</span></button>
+          <ManuscriptReviewLinks project={project} L={L} getCurrent={settle}/>
           <button type="button" data-close-editor onClick={close} className="inline-flex h-9 shrink-0 items-center rounded-full bg-brand-800 px-4 text-[14px] font-semibold text-white">{L('Done', 'تم')}</button>
         </>
       )}>
@@ -509,6 +515,7 @@ function Editor({ open, onClose, project, focusId, L }) {
             {n > 0 && <button type="button" disabled={exportBusy} onClick={() => download(false)} className="btn-soft min-h-[46px] w-full justify-center px-4 text-[14px]"><Download size={16} aria-hidden="true" /> {L(`Word file showing the ${n} ${n === 1 ? 'change' : 'changes'}`, `ملف Word يُظهر ${n} من التعديلات`)}</button>}
             {wordFile && (allowRebuild || own === null) && <div className="rounded-[10px] border border-amber-200 p-2 space-y-1 text-[13px]"><p>{L('A rebuilt Word file uses the app’s layout, not the original styles, tables or embedded objects. Use this only if you cannot recover the original file.','ملف Word المعاد بناؤه يستخدم تنسيق التطبيق وليس الأنماط والجداول أو العناصر الأصلية المضمنة.')}</p><button type="button" disabled={exportBusy} className="btn-soft min-h-[42px] px-3" onClick={()=>download(true,true)}>{L('Rebuild clean Word','أعد بناء ملف Word')}</button>{n>0 && <button type="button" disabled={exportBusy} className="btn-soft min-h-[42px] px-3 ms-1" onClick={()=>download(false,true)}>{L('Rebuild with tracked changes','أعد البناء مع التعديلات')}</button>}</div>}
             <button type="button" onClick={() => { settle(); setHistoryOpen(true); }} className="btn-soft min-h-[44px] w-full justify-center px-3 text-[14px]"><History size={16} aria-hidden="true" /> {L('Writing history', 'سجل الكتابة')}</button>
+            <DownloadActivity projectId={project.id} L={L} compact />
             <SyncNote />
           </div>
         </Sheet>

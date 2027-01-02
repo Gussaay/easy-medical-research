@@ -29,7 +29,7 @@ test('Every beginning names a real pathway and start, and is recognised again', 
     if (b.start) assert.ok(routeFor(path, b.start).length, b.id);
     assert.equal(beginningOf(b.pathway, b.start).id, b.id);
   }
-  assert.equal(beginningOf('develop', 'proposal').id, 'idea');
+  assert.equal(beginningOf('develop', 'proposal').id, 'existing-proposal');
   assert.equal(beginningOf('enhance', 'both').id, 'draft');
   assert.equal(beginningOf('nothing'), undefined);
 });

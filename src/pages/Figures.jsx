@@ -10,6 +10,8 @@ import { tabFromUrl } from '../lib/modules.js';
 import { useArabic } from '../lib/lang.js';
 import { getStore, uid, useStore } from '../lib/store.js';
 import { saveToDevice } from '../lib/saveFile.js';
+import { normalizeDataset } from '../lib/datacollection.js';
+import { analysisArtifactFresh } from '../lib/analysisArtifacts.js';
 import { iconSvgFile } from '../lib/iconLibrary.js';
 import {
   ABSTRACT_TEMPLATES, DIAGRAM_DEFAULTS, DIAGRAM_FIELDS, DIAGRAM_TEMPLATES, abstractTemplate, diagramTemplate,
@@ -84,6 +86,8 @@ function prefillAbstract(projectId) {
   const active = projects.find((x) => x.id === projectId);
   const p = active ? proposals.find((x) => x?.projectId === active.id) : null;
   const last = getStore('lastResult');
+  const resultDataset=normalizeDataset((getStore('datasets',[])||[]).find(d=>d?.id===last?.datasetId));
+  const fresh=analysisArtifactFresh(last,resultDataset);
   const pico = p?.pico || {};
   const question = p?.chain?.f?.question ? p.chain.f.question : pico.population && pico.outcome
     ? `Among ${pico.population}${pico.intervention ? `, does ${pico.intervention}` : ''} change ${pico.outcome}?`
@@ -92,7 +96,7 @@ function prefillAbstract(projectId) {
     title: active?.name || p?.title || '',
     question,
     method: p?.sampleSizeText ? `Sample: ${p.sampleSizeText}` : '',
-    result: active && last?.projectId === active.id ? last.line || '' : '',
+    result: active && last?.projectId === active.id && fresh ? last.line || '' : '',
   };
 }
 

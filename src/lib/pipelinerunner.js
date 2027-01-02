@@ -15,6 +15,7 @@ import { askJson, addPdfData, clearStop, docs, isStopped, itemOf, patchItem, pau
 import { citable, dedupe, reviewFromReply, reviewPrompt, reviewText, screenFromReply, screenPrompt } from './pipeline.js';
 import { withMarkers } from './reading.js';
 import { supportSentences } from './cite.js';
+import { savePaperForProject } from './evidenceWorkspace.js';
 import { dropWork } from './useReview.js';
 
 export { useReadingLive as usePipelineLive, readingTryNow as pipelineTryNow };
@@ -300,18 +301,25 @@ export async function pdfZip(id) {
 
 /** Adds the kept papers to the Library (in a folder), skipping ones already there. */
 export function addToLibrary(id, projectId = null) {
-  const p = pipelineOf(id);
-  const abstracts = abstractsOf(id);
-  const library = getStore('library', []) || [];
-  const match = (r) => library.find((x) => (r.doi && String(x.doi || '').toLowerCase() === r.doi) || (r.pmid && String(x.pmid || '') === r.pmid));
-  const old = kept(p).map(match).filter(Boolean).map((x) => x.id);
-  const fresh = kept(p).filter((r) => !match(r)).map((r) => ({
-    id: uid(), title: r.title, authors: r.authors, year: r.year, journal: r.journal, volume: r.volume, issue: r.issue, pages: r.pages,
-    doi: r.doi, pmid: r.pmid, abstract: abstracts[r.id] || '', url: r.doi ? `https://doi.org/${r.doi}` : r.pmid ? `https://pubmed.ncbi.nlm.nih.gov/${r.pmid}/` : '',
-    projectId, savedAt: Date.now(), source: 'Studies',
-  }));
-  setStore('library', [...fresh, ...library]);
-  return { added: fresh.length, ids: [...fresh.map((x) => x.id), ...old] };
+  const p=pipelineOf(id);
+  if(!p)return {added:0,ids:[]};
+  if(p.projectId&&projectId!==p.projectId)throw Error('This review belongs to another project.');
+  if(projectId&&!getStore('projects',[]).some(x=>x.id===projectId))throw Error('This project is no longer available.');
+  const abstracts=abstractsOf(id);
+  let library=getStore('library',[])||[];
+  const texts={...getStore('readingText',{})},ids=[];
+  let added=0,textChanged=false;
+  for(const r of kept(p)){
+    const paper={id:uid(),title:r.title,authors:r.authors,year:r.year,journal:r.journal,volume:r.volume,issue:r.issue,pages:r.pages,
+      doi:r.doi,pmid:r.pmid,abstract:abstracts[r.id]||'',url:r.doi?`https://doi.org/${r.doi}`:r.pmid?`https://pubmed.ncbi.nlm.nih.gov/${r.pmid}/`:'',source:'Studies'};
+    const result=savePaperForProject(paper,projectId,library,uid);
+    library=result.library;ids.push(result.paper.id);if(result.inserted)added+=1;
+    const full=p.oa?.[r.id]?.status==='text'?texts[`pl:${r.id}`]:null;
+    if(full?.kind==='full'&&full.text&&!texts['lib:'+result.paper.id]){texts['lib:'+result.paper.id]=full;textChanged=true;}
+  }
+  if(added)setStore('library',library);
+  if(textChanged)setStore('readingText',texts);
+  return {added,ids:[...new Set(ids)]};
 }
 
 // ---------- 4. the review, from the kept papers only ----------
