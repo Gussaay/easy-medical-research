@@ -1,6 +1,6 @@
-import { scopedReadingPick, workflowToolUrl } from '../lib/workflowNavigation.js';
+import { workflowToolUrl } from '../lib/workflowNavigation.js';
 import { useMemo, useState } from 'react';
-import { Link, useSearchParams } from 'react-router-dom';
+import { Link, useLocation, useSearchParams } from 'react-router-dom';
 import {
   BookOpenCheck, Copy, Download, ExternalLink, FileSpreadsheet, FileText, FileUp, GitCompareArrows, GraduationCap, Loader2, MessagesSquare,
   Plus, Table2, Trash2, X, Languages, Scale,
@@ -14,6 +14,9 @@ import { markdownToDocx } from '../lib/docx.js';
 import { useStore } from '../lib/store.js';
 import Appraise from '../components/Appraise.jsx';
 import ExplainInArabic from '../components/ExplainInArabic.jsx';
+import { explicitScope } from '../lib/projectscope.js';
+import { projectForPath } from '../lib/projects.js';
+import { scopedEvidencePapers, readingArtifactsFor } from '../lib/evidenceWorkspace.js';
 import { hasKey } from '../lib/ai.js';
 import { useArabic } from '../lib/lang.js';
 import { countPapers } from '../lib/plural.js';
@@ -32,21 +35,34 @@ const ASPECTS = ['design', 'participants', 'intervention', 'outcomes', 'duration
 // questions, compare papers side by side, and ask questions whose every
 // statement names the paper and page. Everything checks the AI's quoted
 // words against the paper itself.
-export default function Read() {
+export default function Read(){
+  const {pathname,search}=useLocation();
+  const [account]=useStore('account',null);
+  const explicit=explicitScope(pathname,search);
+  const scope=explicit?explicit.id:projectForPath(pathname,search)?.project?.id||null;
+  // Parameter/project switches reset selection so old text cannot be sent from
+  // a different project's screen.
+  return <ReadingWorkspace key={JSON.stringify([account?.uid,scope,new URLSearchParams(search).get('paper')])} projectId={scope}/>;
+}
+function ReadingWorkspace({projectId}) {
   const arabic = useArabic();
   const L = (en, ar) => (arabic ? ar : en);
   const [params] = useSearchParams();
   const [library] = useStore('library', []);
   const [projects] = useStore('projects', []);
-  const [readingDocs] = useStore('readingDocs', []);
+  const [allDocs] = useStore('readingDocs', []);
+  const [pipelines] = useStore('pipelines', []);
   const [readingText] = useStore('readingText', {});
-  const [saved] = useStore('reading', []);
+  const [allSaved] = useStore('reading', []);
+  const [proposals] = useStore('proposals',[]);
   const [pick, setPick] = useStore('readingPick', []);
-  const projectId = params.get('project') || '';
-  const projectPick = scopedReadingPick(library, pick, projectId);
+  const projectLibrary=scopedEvidencePapers(library,projectId,proposals);
+  const projectPick=pick.filter(id=>projectLibrary.some(p=>p.id===id));
+  const readingDocs=allDocs.filter(d=>(d.pipeline ? pipelines.find(p=>p.id===d.pipeline)?.projectId||d.projectId||null : d.projectId||null)===(projectId||null));
+  const saved=readingArtifactsFor(allSaved,projectId,projectLibrary,readingDocs);
   const deliberatePick = params.get('selection') === '1' || (!projectId && params.get('text') !== '1');
   const requestedPaper = params.get('paper') || '';
-  const scopedPaper = !projectId || library.some(p => p.id === requestedPaper && p.projectId === projectId) ? requestedPaper : '';
+  const scopedPaper = projectLibrary.some(p=>p.id===requestedPaper) ? requestedPaper : '';
   const fromStage = params.get('fromStage') || 'literature';
   const [open, setOpen] = useState(() => new Set((params.get('open') || 'papers').split(',')));
   const toggle = (k) => setOpen((s) => { const n = new Set(s); if (n.has(k)) n.delete(k); else n.add(k); return n; });
@@ -58,15 +74,15 @@ export default function Read() {
   const [shownAt] = useState(() => Date.now());
 
   // ---------- which papers ----------
-  const refProjects = projects.filter((p) => (p.manuscript?.analysis?.references || []).length);
+  const refProjects = projects.filter((p) => (!projectId||p.id===projectId)&&(p.manuscript?.analysis?.references || []).length);
   const [from, setFrom] = useState(() => (deliberatePick && projectPick.length ? 'picked' : 'library'));
-  const [folder, setFolder] = useState(projectId || 'all');
+  const [folder, setFolder] = useState(projectId || 'none');
   const [refProject, setRefProject] = useState(() => projectId ? refProjects.find(p => p.id === projectId)?.id || '' : refProjects[0]?.id || '');
 
   const pool = useMemo(() => {
     const out = [];
     if (from === 'picked') for (const id of projectPick) out.push(`lib:${id}`);
-    if (from === 'library') for (const p of library) if (folder === 'all' || (p.projectId || 'none') === folder) out.push(`lib:${p.id}`);
+    if (from === 'library') for (const p of (projectId?projectLibrary:library)) if (projectId || folder === 'all' || (p.projectId || 'none') === folder) out.push(`lib:${p.id}`);
     if (from === 'refs' && refProject) for (const r of projectRefs(refProject)) out.push(r.key);
     if (from === 'pdfs' || !projectId) {
       // In a project, unrelated global PDFs are offered only when selected explicitly.
@@ -74,7 +90,7 @@ export default function Read() {
     }
     return [...new Set(out)].map(resolve).filter(Boolean);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [from, folder, refProject, library, readingDocs, readingText, pick, projects, projectId]);
+  }, [from, folder, refProject, library, readingDocs, readingText, pick, projects, projectId, proposals, pipelines]);
 
   const withText = pool.filter((s) => s.kind !== 'none');
   const counts = {
@@ -91,12 +107,12 @@ export default function Read() {
 
   const upload = (files) => act('upload', async () => {
     let n = 0;
-    for (const f of [...(files || [])]) { await addPdf(f); n += 1; }
+    for (const f of [...(files || [])]) { await addPdf(f,{projectId:projectId||null}); n += 1; }
     if (n) setNote(L(`${n} PDF${n === 1 ? '' : 's'} added. The text stays on this device.`, `أُضيف ${n} ملف. يبقى النص على هذا الجهاز.`));
   });
 
   // ---------- extraction table ----------
-  const [question, setQuestion] = useState('');
+  const [question, setQuestion] = useState(()=>projectId?proposals.find(p=>p.projectId===projectId)?.chain?.f?.question||'':'');
   const [cols, setCols] = useState(DEFAULT_COLUMNS);
   const [custom, setCustom] = useState([]);
   const [customText, setCustomText] = useState('');
@@ -107,7 +123,7 @@ export default function Read() {
   const chosenForTable = (howMany === 'all' ? ranked : ranked.slice(0, Number(howMany))).map((r) => r.source.key);
 
   const build = () => act('table', async () => {
-    const t = newTable({ question: question.trim(), columns, keys: chosenForTable, fullText });
+    const t = newTable({ question: question.trim(), columns, keys: chosenForTable, fullText, projectId });
     setOpen((s) => new Set([...s, `t:${t.id}`]));
     runTable(t.id);
   });
@@ -117,12 +133,13 @@ export default function Read() {
   // Opened from one paper in the Library: that paper is chosen already.
   const [paperKey, setPaperKey] = useState(() => (scopedPaper ? `lib:${scopedPaper}` : ''));
   const current = paperKey ? saved.find((x) => x.kind === 'summary' && x.key === paperKey) : null;
-  const currentSource = paperKey ? resolve(paperKey) : null;
+  const currentSource = paperKey && pool.some(s=>s.key===paperKey) ? resolve(paperKey) : null;
   const [paperQ, setPaperQ] = useState('');
   const askPaper = (q) => act(`ask:${q}`, async () => {
+    if(!currentSource||currentSource.kind==='none')throw Error('Choose a paper with readable text in this evidence selection.');
     let sum = current;
-    if (!sum) sum = await runSummary(paperKey);
-    await runCited({ question: q, keys: [paperKey], attachTo: sum.id });
+    if (!sum) sum = await runSummary(paperKey,projectId);
+    await runCited({ question: q, keys: [paperKey], attachTo: sum.id, projectId });
     setPaperQ('');
   });
 
@@ -161,7 +178,8 @@ export default function Read() {
           {from === 'picked' && (
             <button type="button" className="btn-ghost min-h-[38px] px-3 text-[13px]" onClick={() => { setPick(projectId ? pick.filter(id=>!projectPick.includes(id)) : []); setFrom('library'); }}>{L('Use the selected library folder instead', 'استخدم مجلد المكتبة المحدد بدلًا من ذلك')}</button>
           )}
-          {from === 'library' && (
+          {from === 'library' && projectId && <p className="muted text-[13px]">{L('Only this project’s saved and selected evidence is shown.','تظهر فقط أدلة هذا المشروع المحفوظة والمحددة.')}</p>}
+          {from === 'library' && !projectId && (
             <label className="flex items-center gap-2 text-[13px]">
               <span className="shrink-0 font-semibold">{L('Folder', 'المجلد')}</span>
               <select className={select} value={folder} onChange={(e) => setFolder(e.target.value)}>
@@ -171,7 +189,7 @@ export default function Read() {
               </select>
             </label>
           )}
-          {from === 'library' && !library.length && (
+          {from === 'library' && !pool.length && (
             <p className="muted text-[13px]">{L('Your library is empty. Save papers from ', 'مكتبتك فارغة. احفظ أوراقًا من ')}<Link to={workflowToolUrl('/literature',projectId,fromStage)} className="font-semibold text-brand-800 underline">{L('Find', 'البحث في الأدبيات')}</Link>{L(', or upload PDFs below.', '، أو ارفع ملفات PDF أدناه.')}</p>
           )}
           {from === 'refs' && (refProjects.length ? (
@@ -262,9 +280,9 @@ export default function Read() {
             <option value="">{L('Choose a paper…', 'اختر ورقة…')}</option>
             {withText.map((s) => <option key={s.key} value={s.key}>{s.kind === 'pdf' ? '📄 ' : ''}{s.cite}: {String(s.title).slice(0, 70)}</option>)}
           </select>
-          {paperKey && (
+          {currentSource && currentSource.kind!=='none' && (
             <button type="button" className="btn-primary min-h-[46px] w-full" disabled={!hasKey() || busy === 'summary'}
-              onClick={() => act('summary', () => runSummary(paperKey))}>
+              onClick={() => act('summary', () => runSummary(paperKey,projectId))}>
               {busy === 'summary' ? <Loader2 size={16} className="animate-spin" /> : <BookOpenCheck size={16} />} {current ? L('Summarise again', 'لخّص مجددًا') : L('Summarise this paper', 'لخّص هذه الورقة')}
             </button>
           )}
@@ -287,7 +305,7 @@ export default function Read() {
               ))}
             </div>
           </>)}
-          {paperKey && (
+          {currentSource && currentSource.kind!=='none' && (
             <div className="flex gap-2">
               <input className="input min-w-0 flex-1 text-[14px]" dir="auto" value={paperQ} onChange={(e) => setPaperQ(e.target.value)}
                 placeholder={L('Ask this paper anything', 'اسأل هذه الورقة أي شيء')}
@@ -297,8 +315,9 @@ export default function Read() {
               </button>
             </div>
           )}
+          {currentSource && currentSource.kind!=='none' && <details className="rounded-xl border border-line p-3"><summary className="cursor-pointer font-semibold">{L('Read the available source text','اقرأ نص المصدر المتاح')}</summary><p className="mt-2 max-h-96 overflow-auto whitespace-pre-wrap text-sm leading-relaxed">{currentSource.pages.join('\n\n')}</p></details>}
           {currentSource && currentSource.kind !== 'pdf' && paperKey && (
-            <p className="muted text-[12px] leading-4">{L('Only the abstract of this paper is available, so answers cite the abstract. Upload its PDF to get page numbers.', 'لا يتوفر من هذه الورقة إلا الملخص، فتستشهد الإجابات بالملخص. ارفع ملفها PDF لتحصل على أرقام الصفحات.')}</p>
+            <p className="muted text-[12px] leading-4">{currentSource.kind==='full'?L('Saved open full text is available; it has no verified page numbering.','يتوفر النص الكامل المفتوح المحفوظ دون ترقيم صفحات موثّق.'):currentSource.kind==='none'?L('Metadata only; no text available to support claims.','بيانات مرجعية فقط؛ لا يتوفر نص لدعم الادعاءات.'):L('Only the abstract is available; abstract checks are not full-text appraisal. Upload a PDF for page numbers.','الملخص فقط متاح؛ لا يعد فحص الملخص تقييمًا للنص الكامل. ارفع PDF لأرقام الصفحات.')}</p>
           )}
           {(current?.answers || []).map((a) => <div key={a.id} className="rounded-[14px] border border-line p-3"><CitedAnswer answer={a} L={L} /></div>)}
           {!paperKey && saved.some((x) => x.kind === 'summary') && (<>
@@ -337,7 +356,7 @@ export default function Read() {
             })}
           </div>
           <button type="button" className="btn-primary min-h-[46px] w-full" disabled={!hasKey() || cmpKeys.length < 2 || !aspects.length || busy === 'compare'}
-            onClick={() => act('compare', async () => { const c = await runCompare({ keys: cmpKeys, aspects: aspects.map(columnOf) }); setOpen((s) => new Set([...s, `c:${c.id}`])); })}>
+            onClick={() => act('compare', async () => { const c = await runCompare({ keys:cmpKeys.filter(k=>withText.some(s=>s.key===k)), aspects: aspects.map(columnOf), projectId }); setOpen((s) => new Set([...s, `c:${c.id}`])); })}>
             {busy === 'compare' ? <Loader2 size={16} className="animate-spin" /> : <GitCompareArrows size={16} />} {L(`Compare ${countPapers(cmpKeys.length)}`, `قارن ${countPapers(cmpKeys.length, true)}`)}
           </button>
           {compares.map((c) => <CompareCard key={c.id} c={c} L={L} open={open.has(`c:${c.id}`)} onToggle={() => toggle(`c:${c.id}`)} />)}
@@ -356,9 +375,9 @@ export default function Read() {
           <div className="flex gap-2">
             <input className="input min-w-0 flex-1 text-[14px]" dir="auto" value={askText} onChange={(e) => setAskText(e.target.value)}
               placeholder={L('e.g. What dose of zinc did they use, and for how long?', 'مثل: ما جرعة الزنك التي استخدموها ولكم من الوقت؟')}
-              onKeyDown={(e) => { if (e.key === 'Enter' && askText.trim() && askKeys.length) act('cited', async () => { await runCited({ question: askText.trim(), keys: askKeys }); setAskText(''); }); }} />
+              onKeyDown={(e) => { if (e.key === 'Enter' && askText.trim() && askKeys.length) act('cited', async () => { await runCited({ question: askText.trim(), keys: askKeys, projectId }); setAskText(''); }); }} />
             <button type="button" className="btn-primary shrink-0 px-4" disabled={!hasKey() || !askText.trim() || !askKeys.length || busy === 'cited'}
-              onClick={() => act('cited', async () => { await runCited({ question: askText.trim(), keys: askKeys }); setAskText(''); })}>
+              onClick={() => act('cited', async () => { await runCited({ question: askText.trim(), keys: askKeys, projectId }); setAskText(''); })}>
               {busy === 'cited' ? <Loader2 size={16} className="animate-spin" /> : <MessagesSquare size={16} />} {L('Ask', 'اسأل')}
             </button>
           </div>

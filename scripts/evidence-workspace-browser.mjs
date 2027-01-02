@@ -1,0 +1,88 @@
+import {createServer} from 'vite';
+import puppeteer from 'puppeteer-core';
+import assert from 'node:assert/strict';
+import {writeFile,rm} from 'node:fs/promises';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+const server=await createServer({server:{host:'127.0.0.1',port:0,strictPort:true,hmr:false}});
+await server.listen();
+const origin='http://127.0.0.1:'+server.httpServer.address().port;
+const browser=await puppeteer.launch({executablePath:process.env.CHROMIUM_PATH||'/usr/bin/chromium',args:['--no-sandbox','--disable-dev-shm-usage']});
+const errors=[],requests=[];
+const fixture=(i)=>({id:String(1000+i),source:'MED',pmid:String(1000+i),doi:'10.1234/qa'+i,pmcid:i===0?'PMC123456':'',title:i===0?'Perinatal care among neonates: open research':'Perinatal care among neonates: restricted citation',pubYear:'2026',isOpenAccess:i===0?'Y':'N',abstractText:'Perinatal care among neonates in an audit of 300 infants. Mortality was higher among infants transferred to the unit. This is a synthetic abstract.',journalTitle:'QA journal',authorList:{author:[{lastName:'Tester',initials:'A'}]},pubTypeList:{pubType:['Journal Article']}});
+let file;
+try {
+ const page=await browser.newPage();await page.setViewport({width:390,height:844});page.on('pageerror',e=>errors.push(e.message));await page.setRequestInterception(true);
+ page.on('request',r=>{
+  const u=new URL(r.url()); if(u.origin===origin||u.protocol==='data:'||u.protocol==='blob:')return r.continue();
+  const respond=(data,mime='application/json')=>r.respond({status:200,contentType:mime,headers:{'access-control-allow-origin':'*'},body:mime==='application/json'?JSON.stringify(data):data});
+  if(u.hostname==='eutils.ncbi.nlm.nih.gov'){requests.push(u.href);return respond({esearchresult:{count:'0',idlist:[]}});}
+  if(u.hostname==='www.ebi.ac.uk'){
+   requests.push(u.href);
+   if(u.pathname.includes('fullTextXML'))return respond('<article><body><sec><title>Methods</title><p>This is authorized synthetic open text.</p></sec><sec><title>Results</title><p>Mortality was higher among infants transferred to the unit.</p></sec></body></article>','text/xml');
+   const q=u.searchParams.get('query')||'';
+   if(q.includes('EXT_ID:1000'))return respond({resultList:{result:[fixture(0)]}});
+   if(q.includes('EXT_ID:1001'))return respond({resultList:{result:[fixture(1)]}});
+   return respond({hitCount:2,resultList:{result:[fixture(0),fixture(1)]}});
+  }
+  return r.abort();
+ });
+ const base=origin+'/scripts/evidence-workspace-browser.html#';
+ await page.goto(base+'/literature?project=A',{waitUntil:'domcontentloaded',timeout:120000});
+ const input='input[aria-label="What to search for"]';
+ await page.waitForSelector(input);
+ assert.equal(await page.$eval(input,e=>e.value),'perinatal care AND neonates');
+ assert.equal(requests.length,0);
+ await page.locator('::-p-text(Search)').filter(el=>el.tagName==='BUTTON').click();
+ await page.waitForSelector('[data-evidence-search]');
+ assert.match(await page.$eval('[data-evidence-search]',e=>e.innerText),/2 distinct records/);
+ assert.match(await page.$eval('[data-evidence-progress]',e=>e.innerText),/PubMed: 0 retrieved/);
+ assert.equal(await page.$$eval('[data-evidence-source-status]',els=>els.length),2);
+ assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
+ const cards=await page.$$('article.card');
+ const open=cards.find(Boolean);
+ await open.$$eval('button',bs=>bs.find(b=>b.textContent.trim()==='Save').click());
+ await page.waitForFunction(()=>document.body.innerText.includes('In library'));
+ await open.$$eval('button',bs=>bs.find(b=>b.textContent.includes('Read inside app')).click());
+ await page.waitForFunction(()=>document.body.innerText.includes('This is authorized synthetic open text.'));
+ assert.equal(await page.evaluate(async()=>{const {getStore}=await import('/src/lib/store.js');return getStore('library',[]).filter(p=>p.projectId==='A').length;}),1);
+ assert.equal(await page.evaluate(async()=>{const {getStore}=await import('/src/lib/store.js');const p=getStore('library',[]).find(p=>p.projectId==='A');return getStore('readingText',{})['lib:'+p.id]?.kind;}),'full');
+ await page.goto(base+'/evidence?project=A');
+ await page.waitForFunction(()=>document.body.innerText.includes('Coverage: 1 of 1 paper'));
+ assert.doesNotMatch(await page.$eval('body',e=>e.innerText),/Other project private synthetic evidence/);
+ await page.goto(base+'/read?project=A&open=papers,paper');
+ await page.waitForFunction(()=>document.body.innerText.includes('Only this project'));
+ assert.doesNotMatch(await page.$eval('body',e=>e.innerText),/Other project private synthetic evidence/);
+ await page.goto(base+'/data?project=A&form=form');
+ await page.waitForSelector('input[type=file]');
+ file=join(tmpdir(),'column-mapping-fixture-'+Date.now()+'.csv');
+ await writeFile(file,'Age,Sex,extra measure\n4,Male,2\n5,Female,3\n6,Male,4\n7,Female,5\n');
+ await (await page.$('input[type=file]')).uploadFile(file);
+ await page.waitForSelector('[data-import-preview]');
+ assert.match(await page.$eval('[data-import-preview]',e=>e.innerText),/Weight\s*Not matched/);
+ assert.match(await page.$eval('[data-import-preview]',e=>e.innerText),/Extra columns to keep: extra measure/);
+ assert.equal(await page.evaluate(async()=>{const {getStore}=await import('/src/lib/store.js');return getStore('datasets',[])[0].records.length;}),0);
+ await page.locator('::-p-text(Confirm mapping and import)').click();
+ await page.waitForFunction(()=>document.body.innerText.includes('4 records imported after confirmation'));
+ assert.equal(await page.evaluate(async()=>{const {getStore}=await import('/src/lib/store.js');const d=getStore('datasets',[]).find(d=>d.id==='form');return d.sourceSnapshot.records.length;}),4);
+ assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
+ await page.goto(base+'/analysis?project=A&data=form');
+ await page.locator('::-p-text(Add new analysis)').click();
+ await page.waitForFunction(()=>Array.from(document.querySelectorAll('select')).some(s=>s.options[0]?.textContent==='Numeric outcome'));
+ await page.$$eval('select',sels=>{
+  const choose=(label,value)=>{const s=sels.find(s=>s.options[0]?.textContent===label);s.value=value;s.dispatchEvent(new Event('change',{bubbles:true}));};
+  choose('Numeric outcome','age');choose('Grouping variable','sex');
+ });
+ await page.locator('::-p-text(Run analysis)').click();
+ await page.waitForSelector('[data-testid=result-fingerprint]');
+ await page.locator('::-p-text(Suggest in manuscript Results)').click();
+ await page.waitForFunction(()=>document.body.innerText.includes('Added as a tracked change'));
+ const tracked=await page.evaluate(async()=>{const {getStore}=await import('/src/lib/store.js');return {paras:getStore('manuscripts',[]).find(m=>m.id==='A').doc.paras,history:getStore('analysisHistory',{}).form};});
+ assert.ok(tracked.paras.some(p=>p.o===''&&p.t?.includes('Statistic')));
+ assert.ok(tracked.history[0].fp.input&&tracked.history[0].sourceVersion&&tracked.history[0].manuscriptParaId);
+ await page.evaluate(async()=>{const {getStore,setStore}=await import('/src/lib/store.js');const d=getStore('datasets',[]);setStore('datasets',d.map(x=>x.id==='form'?{...x,records:x.records.map((r,i)=>i? r:{...r,values:{...r.values,age:44}})}:x));});
+ await page.waitForFunction(()=>document.body.innerText.includes('The data or field definitions changed'));
+ assert.equal(await page.$$eval('button',bs=>bs.filter(b=>b.textContent.includes('Suggest in manuscript Results')).length),0);
+ assert.deepEqual(errors,[]);
+ console.log('PASS: project search, source progress, lawful reader, scoped evidence, explicit data mapping, versioned result and tracked insert on a 390px viewport.');
+}finally{if(file)await rm(file,{force:true});await browser.close();await server.close();}

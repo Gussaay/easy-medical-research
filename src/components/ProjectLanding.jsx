@@ -3,6 +3,7 @@ import { useStore } from '../lib/store.js';
 import { positionIn } from '../lib/pathways.js';
 import { countWords } from '../lib/checkcount.js';
 import { useOneCheck } from '../lib/useOneCheck.js';
+import { projectMilestones } from '../lib/projectMilestones.js';
 
 /**
  * The project's page: the six stages, each with how far it is. The one to work on now
@@ -58,36 +59,28 @@ export default function ProjectLanding({ project, stages, overall, finished, L, 
         </span>
       </section>
 
-      <ol className="space-y-2" aria-label={L('The stages of your project', 'مراحل مشروعك')}>
-        {stages.map((st) => {
-          const now = st.state === 'now';
-          const off = st.state === 'before';
-          return (
-            <li key={st.id}>
-              <button type="button" onClick={() => onPick(st.id)}
-                data-stage={st.id} aria-current={now ? 'step' : undefined}
-                className={`flex min-h-[72px] w-full flex-wrap items-center gap-3 rounded-[18px] border bg-card px-4 py-3 text-start shadow-card ${now ? 'border-2 border-[rgb(var(--mod-solid)/0.45)]' : 'border-line'} ${off ? 'opacity-70' : ''}`}>
-                <span className={`grid h-9 w-9 shrink-0 place-items-center rounded-full text-[15px] font-bold ${st.state === 'done' || now ? 'mod-solid' : 'mod-soft'}`}>
-                  {st.state === 'done' ? <Check size={18} aria-hidden="true" /> : st.n}
-                </span>
-                <span className="min-w-0 flex-1">
-                  <span className="block text-[15px] font-semibold leading-6">{L(st.en, st.ar)}</span>
-                  <span className={`block text-[13px] leading-5 ${now ? '' : 'muted'}`}>{line(st)}</span>
-                  {st.pct != null && (
-                    <span className="mt-1.5 block h-1 overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800" aria-hidden="true">
-                      <span className="mod-rule block h-full rounded-full" style={{ width: `${st.pct}%` }} />
-                    </span>
-                  )}
-                </span>
-                {st.pct != null && <span className="muted shrink-0 text-[14px] font-semibold leading-6" dir="ltr">{st.pct}%</span>}
-                {now ? (
-                  <span className="mod-solid flex min-h-[48px] w-full items-center justify-center gap-2 rounded-full text-[15px] font-semibold">
-                    {improving(st) ? L('Open my document', 'افتح مستندي') : L('Carry on', 'تابع')} <ArrowRight size={17} className="flip-rtl" aria-hidden="true" />
-                  </span>
-                ) : <ChevronRight size={18} className="flip-rtl shrink-0 text-slate-400" aria-hidden="true" />}
-              </button>
-            </li>
-          );
+      <ol className="space-y-2" aria-label={L('Project deliverables', 'مخرجات مشروعك')}>
+        {projectMilestones(stages).map(group => {
+          const { state, target, members } = group;
+          const now = state === 'now';
+          const off = state === 'before';
+          return <li key={group.id} data-milestone={group.id} className={`rounded-[18px] border bg-card shadow-card ${now ? 'border-brand-400' : 'border-line'}`}>
+            <button type="button" onClick={() => onPick(target.id)} data-stage={target.id} aria-current={now ? 'step' : undefined}
+              className={`flex min-h-[68px] w-full items-center gap-3 px-4 py-3 text-start ${off ? 'opacity-75' : ''}`}>
+              <span className={`grid h-9 w-9 shrink-0 place-items-center rounded-full text-[15px] font-bold ${state === 'done' || now ? 'mod-solid' : 'mod-soft'}`}>
+                {state === 'done' ? <Check size={18} aria-hidden="true" /> : group.n}
+              </span>
+              <span className="min-w-0 flex-1">
+                <span className="block text-[16px] font-semibold leading-6">{L(group.en,group.ar)}</span>
+                <span className="muted block text-[13px] leading-5">{state === 'done' ? L('Completed · open to review','مكتمل · افتح للمراجعة') : off ? L('Optional for this project','اختياري لهذا المشروع') : now ? line(target) : L('Open when ready','افتح عندما تكون جاهزًا')}</span>
+              </span>
+              {now ? <ArrowRight size={20} className="mod-ink flip-rtl shrink-0" aria-hidden="true"/> : <ChevronRight size={18} className="flip-rtl shrink-0 text-slate-400" aria-hidden="true"/>}
+            </button>
+            {members.length > 1 && <details className="border-t border-line px-4 py-1">
+              <summary className="cursor-pointer min-h-[40px] py-2 text-[13px] font-medium muted">{L('View proposal sections','عرض أقسام المقترح')}</summary>
+              <ul className="divide-y divide-line">{members.map(st => <li key={st.id}><button type="button" onClick={()=>onPick(st.id)} data-section-stage={st.id} className="flex min-h-[44px] w-full items-center gap-2 text-start text-sm"><span className="flex-1">{L(st.en,st.ar)}</span>{st.state==='done' ? <Check size={15} aria-hidden="true"/> : <ChevronRight size={15} className="flip-rtl shrink-0" aria-hidden="true"/>}</button></li>)}</ul>
+            </details>}
+          </li>;
         })}
       </ol>
     </>

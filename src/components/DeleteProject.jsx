@@ -1,7 +1,8 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { AlertTriangle, Trash2 } from 'lucide-react';
 import { Sheet } from './ui.jsx';
-import { useStore } from '../lib/store.js';
+import { getStore, useStore } from '../lib/store.js';
+import { reviewRequest } from '../lib/reviewLinkClient.js';
 import { deleteProject, projectStoresFor } from '../lib/projects.js';
 import { ownedByProject } from '../lib/projectdelete.js';
 import { filesOf } from '../lib/projectfiles.js';
@@ -27,6 +28,37 @@ export default function DeleteProjectDialog({ project, L, open, onClose, onDelet
   const [kept] = useStore('projectFiles', []);
   // Papers are shared across projects, so they stay unless the person ticks the box.
   const [withPapers, setWithPapers] = useState(false);
+  const [account] = useStore('account',null);
+  const [reviewCount,setReviewCount] = useState(null);
+  const [reviewError,setReviewError] = useState('');
+  const [busy,setBusy] = useState(false);
+  const [offlineOk,setOfflineOk] = useState(false);
+  useEffect(()=>{
+    let alive=true;
+    setReviewCount(null);setReviewError('');setOfflineOk(false);setBusy(false);
+    if(open&&project?.id&&account?.uid){
+      reviewRequest('listProject',{expectedUid:account.uid,projectId:project.id})
+        .then(r=>{if(alive)setReviewCount((r.links||[]).filter(x=>!x.revokedAt&&x.expiresAt>Date.now()).length);})
+        .catch(()=>{if(alive)setReviewCount('unknown');});
+    }
+    return()=>{alive=false;};
+  },[open,project?.id,account?.uid]);
+  const safeClose=()=>{if(!busy)onClose();};
+  const remove=async()=>{
+    if(busy)return;
+    const uid=account?.uid;
+    const valid=()=>getStore('account',null)?.uid===uid&&(getStore('projects',[])||[]).some(x=>x.id===project.id);
+    if(!valid())return;
+    setBusy(true);setReviewError('');
+    if(uid&&!offlineOk){
+      if(navigator.onLine===false){setReviewError(L('You are offline.','أنت غير متصل بالإنترنت.'));setBusy(false);return;}
+      try{await reviewRequest('closeProject',{expectedUid:uid,projectId:project.id,confirmed:true});}
+      catch(e){setReviewError(e.message);setBusy(false);return;}
+    }
+    if(!valid()){setBusy(false);return;}
+    const gone=deleteProject(project.id,{withPapers:counts.papers>0?withPapers:true});
+    setBusy(false);onClose();if(onDeleted)onDeleted(gone);
+  };
   if (!project) return null;
   const name = (project.name || '').trim() || L('Untitled project', 'مشروع بلا اسم');
   const short = name.length > 18 ? `${name.slice(0, 17)}…` : name;
@@ -51,20 +83,16 @@ export default function DeleteProjectDialog({ project, L, open, onClose, onDelet
   if (thesis) lines.push(L(`Its thesis text (${thesis} words)`, `نص رسالته (${thesis} كلمة)`));
   lines.push(L('Its figures and drafts, and its place in the stages', 'رسومه ومسوداته، وموضعه في المراحل'));
   return (
-    <Sheet open={open} onClose={onClose} title={L('Delete project', 'حذف المشروع')}
+    <Sheet open={open} onClose={safeClose} title={L('Delete project', 'حذف المشروع')}
       footer={(
         <div className="flex flex-wrap items-center gap-2">
-          <button type="button" onClick={onClose} className="btn-ghost min-h-[48px] flex-1 px-4 text-[15px]">
+          <button type="button" onClick={safeClose} disabled={busy} className="btn-ghost min-h-[48px] flex-1 px-4 text-[15px]">
             {L('Keep it', 'أبقِه')}
           </button>
           <button type="button" data-delete-project="confirm"
-            onClick={() => {
-              const gone = deleteProject(project.id, { withPapers: counts.papers > 0 ? withPapers : true });
-              onClose();
-              if (onDeleted) onDeleted(gone);
-            }}
+            onClick={remove} disabled={busy}
             className="inline-flex min-h-[48px] flex-1 items-center justify-center gap-2 whitespace-nowrap rounded-[14px] bg-red-600 px-4 text-[15px] font-semibold text-white">
-            <Trash2 size={17} aria-hidden="true" /> {L(`Delete “${short}”`, `احذف «${short}»`)}
+            <Trash2 size={17} aria-hidden="true" /> {busy?L('Closing review links…','جارٍ إغلاق روابط المراجعة…'):L(`Delete “${short}”`, `احذف «${short}»`)}
           </button>
         </div>
       )}>
@@ -91,6 +119,14 @@ export default function DeleteProjectDialog({ project, L, open, onClose, onDelet
           </span>
         </label>
       )}
+      {account?.uid && <div className="rounded-xl border p-3 text-sm space-y-2">
+        <p className="font-semibold">{L('Shared review links','روابط المراجعة المشتركة')}</p>
+        <p>{reviewCount==='unknown'?L('The live link count could not be checked.','تعذر التحقق من عدد الروابط النشطة.'):reviewCount==null?L('Checking links…','جارٍ التحقق من الروابط…'):`${reviewCount} ${L('active links','روابط نشطة')}`}</p>
+        <p>{L('Deleting online closes every link and removes its shared review snapshot and feedback. Copies a reviewer already downloaded cannot be recalled.','الحذف عبر الإنترنت يغلق كل رابط ويحذف نسخة المراجعة والملاحظات. لا يمكن استرجاع النسخ التي حمّلها المراجع.')}</p>
+        {reviewError&&<div className="space-y-2 text-red-800"><p role="alert">{L('Could not verify that review links were closed. No project was deleted.','تعذر تأكيد إغلاق روابط المراجعة. لم يُحذف المشروع.')} {reviewError}</p>
+          <label className="flex items-start gap-2"><input type="checkbox" checked={offlineOk} onChange={e=>setOfflineOk(e.target.checked)}/>{L('Delete anyway. I understand shared text may remain accessible until expiry. I can revoke or close these links later in Settings → Shared review links.','احذف رغم ذلك. أفهم أن النص المشترك قد يبقى متاحًا حتى انتهاء الصلاحية. يمكنني إلغاء الروابط لاحقًا في الإعدادات ← روابط المراجعة المشتركة.')}</label>
+        </div>}
+      </div>}
       <p className="flex items-start gap-2 rounded-[14px] bg-amber-50 px-3 py-2.5 text-[13px] leading-5 text-amber-900 dark:bg-amber-900/30 dark:text-amber-100">
         <AlertTriangle size={16} className="mt-0.5 shrink-0" aria-hidden="true" />
         <span>{L('No other project is touched.', 'لا يُمس أي مشروع آخر.')}</span>

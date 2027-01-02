@@ -51,10 +51,20 @@ export function startProposalSearch(query){
   return {query,plan,papers:[],pages:0,source:{PubMed:{query:plan.pubmed,next:0,total:null},'Europe PMC':{query:plan.epmc,next:'*',total:null}},errors:[],complete:[]};
 }
 export const proposalSearchHasMore=s=>!!s&&s.pages<PROPOSAL_MAX_PAGES&&Object.values(s.source).some(x=>x.next!==null);
-export async function nextProposalSearch(state,{pubmed,epmc}){
+export async function nextProposalSearch(state,{pubmed,epmc,onProgress=()=>{}}){
   if(!proposalSearchHasMore(state))return state;
   const sources=Object.entries(state.source).filter(([,s])=>s.next!==null);
-  const jobs=await Promise.allSettled(sources.map(([name,s])=>name==='PubMed'?pubmed(s.query,PROPOSAL_PAGE,s.next):epmc(s.query,PROPOSAL_PAGE,{cursor:s.next})));
+  for(const [name] of sources)onProgress({name,status:'searching'});
+  const jobs=await Promise.allSettled(sources.map(async ([name,s])=>{
+    try {
+      const page=await (name==='PubMed'?pubmed(s.query,PROPOSAL_PAGE,s.next):epmc(s.query,PROPOSAL_PAGE,{cursor:s.next}));
+      onProgress({name,status:'complete',count:(page.papers||[]).length,total:page.total??null});
+      return page;
+    } catch(err) {
+      onProgress({name,status:'failed'});
+      throw err;
+    }
+  }));
   const source={...state.source},errors=[],complete=new Set(state.complete),records=[...state.papers];
   jobs.forEach((job,i)=>{
     const [name,s]=sources[i];if(job.status==='rejected'){errors.push(name);return;}
@@ -96,4 +106,21 @@ export function proposalSearchSuggestions(fields={}){
    options.push({label:'service',query:addContext([words[0],'EmONC'])});
  }
  return options.filter((x,i,a)=>x.query.toLowerCase()!==q.toLowerCase()&&safeProposalQuery(x.query)&&a.findIndex(y=>x.query===y.query)===i);
+}
+
+// Small, session-local public discovery cache. Both proposal and Find use
+// the same account + explicit project + exact query key. No cross-project
+// results or implicit network request on open; refining a query is a new run.
+const discoveryCache=new Map();
+const cacheKey=(accountId, projectId, query)=>JSON.stringify([accountId||'offline',projectId||null,String(query||'').trim()]);
+export function getEvidenceSearch(accountId, projectId, query){
+  return discoveryCache.get(cacheKey(accountId,projectId,query))||null;
+}
+export function keepEvidenceSearch(accountId, projectId, session){
+  if(!session?.query)return session;
+  const key=cacheKey(accountId,projectId,session.query);
+  discoveryCache.delete(key);
+  discoveryCache.set(key,session);
+  while(discoveryCache.size>12)discoveryCache.delete(discoveryCache.keys().next().value);
+  return session;
 }

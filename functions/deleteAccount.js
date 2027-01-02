@@ -47,6 +47,8 @@ export async function deleteMyAccount(db, request) {
   }
   counts.serviceRequests = await deleteWhere(db, 'serviceRequests', 'uid', uid);
   counts.bugReports = await deleteWhere(db, 'bugReports', 'uid', uid);
+  counts.reviewShares = await deleteWhere(db, 'reviewShares', 'ownerUid', uid);
+  await db.recursiveDelete(db.doc(`reviewShareOwners/${uid}`));
   const days = await db.collection('aiUsage').listDocuments();
   for (let i = 0; i < days.length; i += 400) {
     const batch = db.batch();

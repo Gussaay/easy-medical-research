@@ -1,5 +1,5 @@
 import { readSection } from '../lib/proposalfill.js';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import {
   BookOpenCheck, ClipboardCheck, FileDown, FileText, Gavel, Loader2, Play, Plus, Rocket,
@@ -15,9 +15,10 @@ import {
   proposalSection, refineQuestion, searchStrategy,
 } from '../lib/ai.js';
 import { formatReference } from '../lib/citations.js';
-import { saveToDevice } from '../lib/saveFile.js';
+import { saveToDevice, exportDocument } from '../lib/saveFile.js';
+import DownloadActivity from '../components/DownloadActivity.jsx';
 import { getStore, setStore, useStore, uid } from '../lib/store.js';
-import { usePaper, useFill } from '../lib/paper.js';
+import { usePaper } from '../lib/paper.js';
 import { FromPaper } from '../components/FromPaper.jsx';
 import { RunPlan } from '../components/ReadingParts.jsx';
 import { proposalReview, usePipelineLive } from '../lib/pipelinerunner.js';
@@ -26,13 +27,15 @@ import { markdownToDocx } from '../lib/docx.js';
 import { explicitScope } from '../lib/projectscope.js';
 import { workflowToolUrl } from '../lib/workflowNavigation.js';
 import { createProject, originProjectId, updateProject } from '../lib/projects.js';
-import { dropDoc, ensureDoc, textKey } from '../lib/manudoc.js';
-import { analyseManuscript } from '../lib/manuscript.js';
-import { startPanel } from '../lib/panelrunner.js';
+import { readManuscriptFile } from '../lib/manuscript.js';
+import { PAPER_ACCEPT } from '../lib/filetypes.js';
+import { uploadError, withLimit } from '../lib/uploaderror.js';
+import { keepFile } from '../lib/projectfiles.js';
+import { proposalImportPlan, applyProposalImport } from '../lib/proposalimport.js';
 import SampleSize from '../components/SampleSize.jsx';
 import SixDayPlan from '../components/SixDayPlan.jsx';
 import ProposalSteps from '../components/ProposalSteps.jsx';
-import { chainState, fileName, newProposal as blankProposal, papersOf, proposalDocument, settle, templateOf, withChain } from '../lib/proposalchain.js';
+import { chainState, phasesOf, fileName, newProposal as blankProposal, papersOf, proposalDocument, settle, phaseForStep, templateOf, withChain } from '../lib/proposalchain.js';
 import { studyOf } from '../lib/studies.js';
 
 /** The project this page was opened for: the one it was opened from, else the one worked on last. */
@@ -41,7 +44,7 @@ function projectHere(step, search) {
   const origin = originProjectId('/proposal', search);
   const id = explicit ? explicit.id : origin || (step ? getStore('activeProject', null) : null);
   const x = id ? getStore('projects', []).find(p => p?.id === id) : null;
-  return x && x.pathway === 'develop' && studyOf(x) !== 'case' ? x : null;
+  return x && (x.pathway === 'develop' || (x.pathway === 'enhance' && x.guide?.start === 'proposal')) && studyOf(x) !== 'case' ? x : null;
 }
 /** Fields edited in the sections that a step also holds, handed to the steps when they changed. */
 function fromSections(next, old) {
@@ -66,17 +69,27 @@ export default function Proposal() {
   const [projects] = useStore('projects', []);
   const [params, setParams] = useSearchParams();
   const at = params.get('step') || '';
-  const [mode, setMode] = useState(() => (projectHere(at, params.toString()) ? 'steps' : 'list')); // list | steps | build | enhance
+  const [mode, setMode] = useState(() => params.get('import') === '1' ? 'enhance' : (projectHere(at, params.toString()) ? 'steps' : 'list')); // list | steps | build | enhance
   const [currentId, setCurrentId] = useState(() => proposalOf(projectHere(at, params.toString()), proposals)?.id || null);
-  const current = (Array.isArray(proposals) ? proposals : []).find((x) => x?.id === currentId) || null;
+  const scopedProject = projectHere(at,params.toString());
+  const current = (Array.isArray(proposals) ? proposals : []).find((x) => x?.id === currentId && (!scopedProject || x.projectId === scopedProject.id)) || null;
   const [busy, setBusy] = useState('');
   const [error, setError] = useState('');
   const [aiOut, setAiOut] = useState('');
   const [aiTitle, setAiTitle] = useState('');
+  const [sectionSuggestion,setSectionSuggestion]=useState(null);
   const [paste, setPaste] = useState('');
   const paper = usePaper();
-  useFill(paper, paste, setPaste, 'text');
-  const [pasteTemplate, setPasteTemplate] = useState('thesis');
+  const [pasteTemplate, setPasteTemplate] = useState(() => studyOf(projectHere(at,params.toString()))==='review' ? 'sr' : 'thesis');
+  const [importFile,setImportFile] = useState(null);
+  const [importPreview,setImportPreview] = useState(null);
+  const [importReading,setImportReading] = useState(false);
+  const importRequest = useRef(0);
+  const [account] = useStore('account',null);
+  const scopeKey = `${account?.uid||''}:${params.get('project')||''}`;
+  const lastScope = useRef(scopeKey);
+  useEffect(()=>{if(lastScope.current!==scopeKey){lastScope.current=scopeKey;importRequest.current+=1;setPaste('');setImportPreview(null);setImportFile(null);setImportReading(false);setAiOut('');setSectionSuggestion(null);if(params.get('project')&&params.get('import')!=='1')setMode('steps');}return()=>{importRequest.current+=1;};},[scopeKey]);
+  useEffect(()=>{if(params.get('import')==='1')setMode('enhance');},[params.get('import')]);
   const [note, setNote] = useState('');
   const navigate = useNavigate();
   const [litStep, setLitStep] = useState('');
@@ -112,35 +125,25 @@ export default function Proposal() {
     setBusy('');
   };
 
+  const exportOpts = () => { let h=5381;for(let i=0;i<document_.length;i+=1)h=((h*33)^document_.charCodeAt(i))>>>0;return {projectId:current?.projectId||null,artifact:'proposal',version:h.toString(36),retain:true}; };
   const saveWord = async () => {
-    try { setNote(await saveToDevice(markdownToDocx(document_, current.title || 'Research proposal'), `${fileBase}.docx`)); }
+    try { setNote(await exportDocument(`${fileBase}.docx`,()=>markdownToDocx(document_,current.title||'Research proposal'),exportOpts())); }
     catch (e) { setError(e.message); }
   };
   const savePdf = async () => {
     setBusy('pdf'); setError('');
     try {
-      const { markdownPdf } = await import('../lib/docPdf.js');
-      setNote(await saveToDevice(await markdownPdf(document_), `${fileBase}.pdf`));
+      setNote(await exportDocument(`${fileBase}.pdf`,async()=>{const {markdownPdf}=await import('../lib/docPdf.js');return markdownPdf(document_);},exportOpts()));
     } catch (e) { setError(e.message); }
     setBusy('');
   };
 
-  /** The proposal goes in front of the examiner panel, as a project of its own. */
+  /** Review the proposal itself, in the same record. Do not overwrite an existing manuscript
+   * or make another project just to request an examiner-style critique. */
   const facePanel = () => {
-    const text = document_.trim();
-    if (text.split(/\s+/).length < 80) { setError('Write a little more first: the panel needs at least 80 words.'); return; }
-    let projectId = current.panelProjectId;
-    if (!projectId || !getStore('projects', []).some((p) => p.id === projectId)) {
-      projectId = createProject(current.title || 'Research proposal', 'enhance').id;
-      persist({ ...current, panelProjectId: projectId });
-    }
-    const name = `${fileBase}.md`;
-    setStore(textKey(projectId), text);
-    dropDoc(projectId);
-    updateProject(projectId, { manuscript: { name, at: Date.now(), analysis: analyseManuscript(text, { name }), checks: null, ai: '' } });
-    ensureDoc(projectId, name);
-    startPanel(projectId, { fresh: true });
-    navigate(`/project/${projectId}`);
+    const text=document_.trim();
+    if (text.split(/\s+/).length<80) { setError('Write a little more first: a critique needs at least 80 words.'); return; }
+    return runAi('critique-doc',()=>critiqueProposal(text,template.name),'Proposal critique');
   };
 
   // The steps and the sections write one record. What is changed in the sections is carried into the
@@ -153,27 +156,64 @@ export default function Proposal() {
     setCurrentId(proposal.id);
   };
 
-  const goStep = (step) => { setMode('steps'); setParams(old => { const next = new URLSearchParams(old); if (step) next.set('step', step); else next.delete('step'); return next; }, { replace: true }); };
-  const openProposal = (p) => { setCurrentId(p.id); if (p.chain) goStep(''); else setMode('build'); };
+  const goStep = (step, projectId = null) => { setMode('steps'); setParams(old => { const next = new URLSearchParams(old); next.delete('import'); if (projectId) { next.delete('text'); next.set('project', projectId); } if (step) next.set('step', step); else next.delete('step'); return next; }, { replace: true }); };
+  const openProposal = (p) => { setCurrentId(p.id); if (!p.chain) persist(withChain(p,projects.find(x=>x.id===p.projectId)||null)); goStep('',p.projectId); };
   const bySteps = () => { if (!current.chain) persist(withChain(current, projects.find((x) => x.id === current.projectId) || null)); goStep(''); };
   // Opened from a project, its proposal opens at the step asked for; the first visit makes it.
   useEffect(() => {
     const project = projectHere(at, params.toString());
     if (!project || mode !== 'steps') return;
     const mine = proposalOf(project, getStore('proposals', []) || []);
-    if (mine?.chain) { if (currentId !== mine.id && !current) setCurrentId(mine.id); return; }
-    if (current && current.id !== mine?.id) return;
+    if (mine?.chain) { if (currentId !== mine.id) setCurrentId(mine.id); return; }
     persist(withChain(mine || blankProposal({ id: uid(), templateId: studyOf(project) === 'review' ? 'sr' : 'thesis', projectId: project.id }), project));
-  }, [mode, currentId]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [mode, currentId, params.get('project')]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  const projectForNew = (templateId,title='Research proposal') => projectHere(at,params.toString()) || createProject(title,'develop',{start:'proposal',index:0,log:[],help:[]},{study:templateId==='sr'?'review':'data'});
   const newProposal = (templateId) => {
-    const project = projectHere(at, params.toString());
-    // One project, one proposal: a second one started from the same project stands on its own.
-    const own = project && !proposalOf(project, proposals) ? project : null;
-    persist(withChain(blankProposal({ id: uid(), templateId, projectId: own?.id || null }), own));
-    goStep('idea');
+    const own = projectForNew(templateId);
+    const existing = proposalOf(own,getStore('proposals',[]));
+    persist(withChain(existing || blankProposal({ id:uid(),templateId,projectId:own.id }),own));
+    goStep('question',own.id);
   };
-
+  const readImport = async file => {
+    if(!file)return;
+    const request=++importRequest.current, owner=account?.uid;
+    setError('');setImportReading(true);setImportPreview(null);
+    try {
+      const source=await withLimit(readManuscriptFile(file));
+      if(request!==importRequest.current||getStore('account',null)?.uid!==owner)return;
+      if(!source.trim())throw new Error('No readable text was found. Upload a text-selectable PDF, Word file, or paste the text; scanned pages are not reconstructed.');
+      setPaste(source);setImportFile(file);
+    } catch(e){if(request===importRequest.current)setError(uploadError(e));}
+    finally {if(request===importRequest.current)setImportReading(false);}
+  };
+  const reviewImport = () => {
+    const scope=projectHere(at,params.toString());
+    const found=proposalOf(scope,getStore('proposals',[]));
+    const templateId=found?.templateId||pasteTemplate;
+    const sourceId=`import-${uid()}`;
+    setImportPreview({ id:sourceId,templateId,text:paste,rows:proposalImportPlan(paste,templateId,sourceId),scopeId:scope?.id||null,proposalId:found?.id||null });
+  };
+  const saveImport = async () => {
+    if(!importPreview || !paste.trim() || importPreview.text!==paste)return;
+    const here=projectHere(at,params.toString()), saved=proposalOf(here,getStore('proposals',[]));
+    if((here?.id||null)!==importPreview.scopeId || (saved?.id||null)!==importPreview.proposalId){setError('The selected project or proposal changed. Review the mapping again.');return;}
+    const own=here||projectForNew(importPreview.templateId,'Imported research proposal');
+    const original={id:importPreview.id,name:importFile?.name||'Pasted proposal',text:paste,at:Date.now()};
+    const proposal=saved||blankProposal({id:uid(),templateId:importPreview.templateId,projectId:own.id});
+    const next=applyProposalImport(proposal,{original,rows:importPreview.rows,project:own},papersOf(proposal,getStore('library',[])));
+    persist(next);
+    setImportPreview(null);setPaste('');setImportFile(null);
+    goStep('question',own.id);
+    setNote('Original proposal text saved. Review the imported fields and sections; no scientific decisions were confirmed.');
+    if(importFile) {
+      const owner=account?.uid;
+      try {
+        if(getStore('account',null)?.uid!==owner)return;
+      await keepFile(own.id,importFile,`Original-${importPreview.id}-${importFile.name}`,{expectedOwner:owner||'',artifact:'proposal original',version:String(original.at),preserveVersion:true});
+      } catch {setNote('Original extracted text saved; the binary file could not be retained on this device. Keep your original file.');}
+    }
+  };
   const runAi = async (kind, fn, title) => {
     setBusy(kind); setError(''); setAiOut(''); setAiTitle(title);
     try { setAiOut(await fn()); } catch (e) { setError(e.message); }
@@ -190,9 +230,9 @@ export default function Proposal() {
       existing: current.sections[section.id] || '',
       papers: papers.slice(0, 12),
     }), current.chain?.f || { P: current.pico?.population, I: current.pico?.intervention, C: current.pico?.comparator, O: current.pico?.outcome });
-    if (text) persist({ ...current, sections: { ...current.sections, [section.id]: text } });
+    if (text) setSectionSuggestion({ proposalId:current.id,sectionId:section.id,base:current.sections?.[section.id]||'',text });
     return missing.length ? `${text}\n\nLeft out, because only you can say it: ${missing.join('; ')}.` : text;
-  }, `${section.name} — drafted into the section below`);
+  }, `${section.name} — suggested draft (not applied)`);
 
   /** The proposal becomes a running project. */
   const startResearch = async () => {
@@ -251,21 +291,19 @@ export default function Proposal() {
       <ErrorNote error={error} />
       {note && <p className="text-sm font-semibold text-green-700">{note}</p>}
 
-      <div className="flex flex-wrap gap-2">
-        {[['list', 'My proposals'], ['enhance', 'Enhance existing']].map(([id, label]) => (
-          <button
-            key={id}
-            className={`chip ${mode === id ? 'bg-brand-700 text-white' : 'bg-slate-100 text-slate-600'}`}
-            onClick={() => setMode(id)}
-          >
-            {label}
-          </button>
-        ))}
-        {current && (mode === 'steps' || mode === 'build') && [['steps', 'Step by step'], ['build', 'All sections']].map(([id, label]) => (
-          <button key={id} type="button" aria-pressed={mode === id} className={`chip ${mode === id ? 'bg-brand-700 text-white' : 'bg-slate-100 text-slate-600'}`} onClick={() => (id === 'steps' ? bySteps() : setMode('build'))}>{label}</button>
-        ))}
-      </div>
-      {mode === 'steps' && current?.chain && <ProposalSteps id={current.id} at={at} onStep={goStep} onPanel={facePanel} />}
+      {(mode==='list'||mode==='enhance') && <div className="flex gap-2">
+        <button className="btn-soft min-h-[44px]" onClick={()=>{if (scopedProject&&current?.chain) goStep('',scopedProject.id); else setMode('list');}}> {scopedProject&&current?.chain?'Back to proposal':'My proposals'}</button>
+        {mode==='list' && <button className="btn-soft min-h-[44px]" onClick={()=>{setImportPreview(null);setMode('enhance');}}>Import existing proposal</button>}
+      </div>}
+      {mode === 'steps' && current?.chain && <>
+        <ProposalSteps id={current.id} at={at} onStep={goStep} onPanel={facePanel} />
+        <details className="rounded-xl border border-line p-2 text-[13px]"><summary className="min-h-[44px] cursor-pointer py-2 font-semibold">Proposal settings &amp; import</summary>
+          <button className="btn-soft min-h-[44px]" onClick={()=>{setPaste('');setImportFile(null);setImportPreview(null);setMode('enhance');}}>Import an existing draft into this proposal</button>
+          {(current.importOriginals||[]).map(x=><details className="mt-2 rounded-xl border border-line p-2" key={x.id}><summary className="cursor-pointer min-h-[44px] py-2">Original · {x.name}</summary><p className="whitespace-pre-wrap break-words text-[13px]" dir="auto">{x.text}</p></details>)}
+          <button className="btn-ghost min-h-[44px]" onClick={()=>setMode('build')}>Advanced section and planning tools</button>
+        </details>
+      </>}
+      {mode === 'build' && current && <button className="btn-soft min-h-[44px]" onClick={bySteps}>Return to proposal phases</button>}
       {mode === 'list' && <SixDayPlan />}
       {mode === 'build' && <SixDayPlan title={current?.title || ''} />}
 
@@ -273,7 +311,7 @@ export default function Proposal() {
         <>
           <section className="card space-y-3">
             <h2 className="text-lg font-extrabold">New proposal</h2>
-            <p className="muted text-[14px]">Start from an idea. Each step fills in the next, and the last one is the full proposal in Word and PDF.</p>
+            <p className="muted text-[14px]">Start from a question, work through four phases and export one proposal in Word or PDF.</p>
             <div className="grid gap-2">
               {TEMPLATES.map((t) => (
                 <button key={t.id} className="btn-soft justify-between px-4" onClick={() => newProposal(t.id)}>
@@ -287,7 +325,7 @@ export default function Proposal() {
               <div className="min-w-0 flex-1">
                 <p className="truncate font-extrabold">{p.title || 'Untitled proposal'}</p>
                 <p className="muted text-[13px] font-semibold">
-                  {TEMPLATES.find((t) => t.id === p.templateId)?.name} · {p.chain ? (() => { const s = chainState(p, papersOf(p, library)); return `${s.done} of ${s.total} steps done`; })() : new Date(p.createdAt).toLocaleDateString()}
+                  {TEMPLATES.find((t) => t.id === p.templateId)?.name} · {p.chain ? (() => { return `${phasesOf(p,papersOf(p,library)).filter(x=>x.status==='done').length} of 4 phases reviewed`; })() : new Date(p.createdAt).toLocaleDateString()}
                 </p>
               </div>
               <button className="btn-primary min-h-[42px] px-4" onClick={() => openProposal(p)}>
@@ -306,50 +344,24 @@ export default function Proposal() {
       )}
 
       {mode === 'enhance' && (
-        <section className="card space-y-3">
-          <h2 className="flex items-center gap-1 text-lg font-extrabold">Enhance an existing proposal<Info title="Enhance an existing proposal">Paste it. First see which sections a reviewer expects are present or missing, then get
-            a peer-reviewer critique with section scores, then a strengthened rewrite that keeps
-            every fact and marks decisions only you can make.</Info></h2>
-          <select className="input" value={pasteTemplate} onChange={(e) => setPasteTemplate(e.target.value)}>
-            {TEMPLATES.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
-          </select>
-          <FromPaper paper={paper} value={paste} set={setPaste} pick="text" what="full text" whatAr="النص الكامل" />
-          <textarea
-            className="input min-h-[220px]"
-            value={paste}
-            onChange={(e) => setPaste(e.target.value)}
-            placeholder="Paste the full proposal text…"
-          />
-          {detected.length > 0 && (
-            <div className="flex flex-wrap gap-1.5">
-              {detected.map((s) => (
-                <span
-                  key={s.id}
-                  className={`chip ${s.present ? 'bg-green-100 text-green-800' : 'bg-red-50 text-red-600'}`}
-                >
-                  {s.present ? '✓' : '✗'} {s.name}
-                </span>
-              ))}
-            </div>
-          )}
-          <div className="flex flex-wrap gap-2">
-            <button
-              className="btn-soft px-4"
-              disabled={paste.trim().length < 300 || Boolean(busy)}
-              onClick={() => runAi('critique', () => critiqueProposal(paste, TEMPLATES.find((t) => t.id === pasteTemplate).name), 'Peer-reviewer critique')}
-            >
-              {busy === 'critique' ? <Loader2 size={17} className="animate-spin" /> : <ClipboardCheck size={17} />}
-              Critique like a reviewer
-            </button>
-            <button
-              className="btn-primary px-4"
-              disabled={paste.trim().length < 300 || Boolean(busy)}
-              onClick={() => runAi('enhance', () => enhanceProposal(paste), 'Strengthened proposal')}
-            >
-              {busy === 'enhance' ? <Loader2 size={17} className="animate-spin" /> : <Sparkles size={17} />}
-              Enhance it
-            </button>
-          </div>
+        <section className="card space-y-3" data-proposal-import>
+          <h2 className="text-lg font-extrabold">Import and review an existing proposal</h2>
+          <p className="muted text-sm">Upload Word, a text-selectable PDF or paste your draft. Review suggested headings first. Existing text stays intact; unrecognized sections are kept in the editor.</p>
+          {!scopedProject && <label className="block text-[13px] font-semibold">Proposal template<select className="input mt-1" value={pasteTemplate} onChange={e=>{setPasteTemplate(e.target.value);setImportPreview(null);}}>{TEMPLATES.map(t=><option key={t.id} value={t.id}>{t.name}</option>)}</select></label>}
+          <label className="btn-soft min-h-[44px] cursor-pointer inline-flex items-center gap-2"><FileText size={17}/>{importReading?'Reading file…':'Upload Word / PDF / text'}<input className="hidden" type="file" accept={PAPER_ACCEPT} disabled={importReading} onChange={e=>{const file=e.target.files?.[0];e.target.value='';readImport(file);}}/></label>
+          {importFile && <p className="text-[13px] muted">{importFile.name}</p>}
+          <FromPaper paper={paper} value={paste} set={v=>{setPaste(v);setImportFile(null);setImportPreview(null);}} pick="text" what="full text" whatAr="النص الكامل" />
+          <textarea className="input min-h-[180px]" value={paste} onChange={e=>{setPaste(e.target.value);setImportPreview(null);setImportFile(null);}} placeholder="Paste the full proposal text…" />
+          {!importPreview && <button className="btn-primary min-h-[48px] w-full" disabled={!paste.trim()||importReading} onClick={reviewImport}>Review suggested headings</button>}
+          {importPreview && <div className="space-y-3">
+            <p className="font-semibold">Review mapping (no text changed yet)</p><p className="muted text-[13px]">Choose a destination or keep as an additional section. Explicit field suggestions are copied only into empty fields; author confirmation is still needed. Check the original reference numbering.</p>
+            {importPreview.rows.map((row,i)=><div className="rounded-xl border border-line p-2 space-y-1" key={row.id}><p className="font-semibold text-[14px]">{row.heading}</p><p className="text-[13px] line-clamp-3 whitespace-pre-line" dir="auto">{row.text}</p>
+              <label className="text-[12px] block">Destination<select className="input min-h-[44px] w-full" value={row.sectionId} onChange={e=>setImportPreview(old=>({...old,rows:old.rows.map((x,j)=>i===j?{...x,sectionId:e.target.value,fieldId:''}:x)}))}><option value="">Keep as additional section</option>{TEMPLATES.find(t=>t.id===importPreview.templateId)?.sections.map(x=><option key={x.id} value={x.id}>{x.name}</option>)}</select></label>
+              {row.fieldId && <label className="flex min-h-[44px] items-center gap-2 text-[12px]"><input type="checkbox" checked onChange={()=>setImportPreview(old=>({...old,rows:old.rows.map((x,j)=>i===j?{...x,fieldId:''}:x)}))}/> Also fill empty structured field: {row.fieldId}</label>}
+            </div>)}
+            <button className="btn-primary w-full min-h-[48px]" onClick={saveImport}>Save imported draft &amp; review in proposal</button>
+          </div>}
+          <details className="text-[13px]"><summary className="min-h-[44px] cursor-pointer py-2 font-semibold">Optional critique of this draft</summary><div className="flex flex-wrap gap-2"><button className="btn-soft" disabled={paste.trim().length<300||Boolean(busy)} onClick={()=>runAi('critique',()=>critiqueProposal(paste,TEMPLATES.find(t=>t.id===pasteTemplate).name),'Peer-reviewer critique')}>Critique like a reviewer</button><button className="btn-soft" disabled={paste.trim().length<300||Boolean(busy)} onClick={()=>runAi('enhance',()=>enhanceProposal(paste),'Suggested improvements (not applied)')}>Suggest improvements</button></div></details>
         </section>
       )}
 
@@ -478,7 +490,7 @@ export default function Proposal() {
                     )}
                     {current.litInfo && litStep === 'done' && (
                       <button className="btn-soft px-3 text-sm" disabled={Boolean(busy)} onClick={facePanel}>
-                        <Gavel size={15} /> Now face the examiner panel with the whole proposal
+                        <Gavel size={15} /> Review the whole proposal
                       </button>
                     )}
                   </div>
@@ -592,7 +604,7 @@ export default function Proposal() {
               <button
                 className="btn-soft px-4"
                 onClick={async () => {
-                  try { setNote(await saveToDevice(new Blob([document_], { type: 'text/markdown' }), `${(current.title || 'proposal').replace(/[^\w-]+/g, '-').slice(0, 60)}.md`)); }
+                  try { setNote(await exportDocument(`${fileBase}.md`,()=>new Blob([document_],{type:'text/markdown'}),exportOpts())); }
                   catch (e) { setError(e.message); }
                 }}
               >
@@ -613,8 +625,9 @@ export default function Proposal() {
                 Critique it
               </button>
             </div>
+            <DownloadActivity projectId={current.projectId||null} compact/>
             <button className="btn-soft w-full" disabled={Boolean(busy) || !hasKey()} onClick={facePanel}>
-              <Gavel size={18} /> Face the examiner panel
+              <Gavel size={18} /> Request proposal critique
             </button>
             <p className="muted text-[13px] font-semibold leading-relaxed">
               Three examiners question the proposal: weak points, how it reads its key papers (including later papers that
@@ -638,6 +651,7 @@ export default function Proposal() {
         <section className="card">
           <p className="eyebrow mb-1.5">{aiTitle}</p>
           <AiText text={aiOut} save />
+          {sectionSuggestion && aiTitle.endsWith('suggested draft (not applied)') && <button className="btn-primary min-h-[44px]" onClick={()=>{const latest=(getStore('proposals',[])||[]).find(x=>x?.id===sectionSuggestion.proposalId);if(!latest||(latest.sections?.[sectionSuggestion.sectionId]||'')!==sectionSuggestion.base||current?.id!==latest.id){setError('The section changed; no text was replaced.');return;}persist({...latest,sections:{...latest.sections,[sectionSuggestion.sectionId]:sectionSuggestion.text}});setSectionSuggestion(null);}}>Accept suggested draft</button>}
           <div className="mt-2 flex flex-wrap gap-2">
             <CopyButton text={aiOut} label="Copy" />
             {aiTitle === 'Research gaps in your library' && (
@@ -651,25 +665,6 @@ export default function Proposal() {
                 ].join('\n');
                 try { setNote(await saveToDevice(markdownToDocx(md, 'Proposal seed'), 'proposal-seed.docx')); } catch (e) { setError(e.message); }
               }}><Download size={15} /> Save as a proposal seed (Word)</button>
-            )}
-            {mode === 'enhance' && aiTitle === 'Strengthened proposal' && (
-              <button
-                className="btn-soft px-3 text-sm"
-                onClick={() => {
-                  const proposal = {
-                    id: uid(), templateId: pasteTemplate,
-                    title: aiOut.split('\n').find((l) => l.trim())?.replace(/^#+\s*/, '').slice(0, 120) || 'Enhanced proposal',
-                    sections: {}, pico: { population: '', intervention: '', comparator: '', outcome: '' },
-                    variables: '', timeline: buildTimeline(DEFAULT_PHASES).map((p) => ({ ...p, start: p.start.toISOString(), end: p.end.toISOString() })),
-                    budget: [], sampleSizeText: '', createdAt: Date.now(),
-                  };
-                  persist(proposal);
-                  setMode('build');
-                  setNote('Saved as a proposal — paste the strengthened text into its sections, or keep editing here.');
-                }}
-              >
-                <Play size={15} /> Continue in builder
-              </button>
             )}
           </div>
         </section>

@@ -84,6 +84,7 @@ export function buildEvidenceRows(claims, sources, decisions = {}) {
           claimHash: hashText(claim),
           sourceId: source.id,
           sourceLabel: source.label,
+          sourceKind: source.kind || '',
           passage: candidate.text,
           start: candidate.start,
           end: candidate.end,

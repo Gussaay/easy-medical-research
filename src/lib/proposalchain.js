@@ -61,6 +61,53 @@ export const isReview = (p) => p?.templateId === 'sr';
 export const stepsOf = (p) => (isReview(p) ? REVIEW_STEPS : DATA_STEPS);
 export const stepById = (p, id) => stepsOf(p).find((x) => x.id === id) || null;
 
+// Visible phases are a presentation of the existing chain, not new proposal records.
+const PHASES = [
+  { id: 'question', en: 'Research question', ar: 'سؤال البحث', members: ['idea', 'question'] },
+  { id: 'background', en: 'Background & objectives', ar: 'الخلفية والأهداف', members: ['known', 'gap', 'aims'] },
+  { id: 'methodology', en: 'Methodology', ar: 'المنهجية', members: ['design', 'sample', 'measures', 'criteria', 'search', 'synth'] },
+  { id: 'final', en: 'Final proposal', ar: 'المقترح النهائي', members: ['plan', 'document'] },
+];
+export function phasesOf(p, papers = []) {
+  const state = chainState(p, papers);
+  return PHASES.map(phase => {
+    const steps = state.steps.filter(x => phase.members.includes(x.id));
+    const items = steps.filter(x => x.id !== 'document');
+    const missing = items.flatMap(x => x.left.map(left => ({ ...left, step: x.id, label: x.en })));
+    const status = items.some(x => x.state === 'check') ? 'check' : items.every(x => x.state === 'done') ? 'done'
+      : items.some(x => x.state === 'now') ? 'now' : 'later';
+    return { ...phase, steps, missing, status };
+  });
+}
+export const phaseForStep = (id) => PHASES.find(x => x.members.includes(id))?.id || 'question';
+export function openPhase(p, phaseId, papers = []) {
+  const steps = stepsOf(p).filter(x => phaseForStep(x.id) === phaseId);
+  return steps.reduce((x, step) => openStep(x, step.id, papers), p);
+}
+/** One explicit approval applies to the entire visible phase, never to incomplete/other phases. */
+export function confirmPhase(p, phaseId, papers = []) {
+  const phase = phasesOf(p, papers).find(x => x.id === phaseId);
+  if (!phase || phase.missing.length) return p;
+  const checked = phase.steps.filter(x => x.id !== 'document');
+  const next = checked.reduce((acc, step) => confirmStep(acc, step.id, papers), p);
+  return { ...next, chain: { ...next.chain, phaseReviewed: { ...(next.chain.phaseReviewed || {}), ...Object.fromEntries(checked.map(step => [step.id, true])) } } };
+}
+
+/** A framework is suggested locally, never silently made a scientific design decision.
+ * Retain existing exposure/comparator data even if the author chooses descriptive.
+ */
+export function questionFramework(f = {}, p = null) {
+  if (['descriptive','exposure','intervention','diagnostic','qualitative','review'].includes(f.questionKind)) return f.questionKind;
+  if (isReview(p)) return 'review';
+  const text = [f.question, f.title, f.idea].map(str).join(' ');
+  if (f.design === 'diagnostic' || /diagnostic accuracy|sensitivity|specificity/i.test(text)) return 'diagnostic';
+  if (f.design === 'qualitative' || /qualitative|experience|perception|barriers?/i.test(text)) return 'qualitative';
+  if (/associat|risk factors?|determinants?|predictors?|correlat/i.test(text)) return 'exposure';
+  if (isTrial(f) || /\b(effectiveness|efficacy|randomi[sz]ed|intervention|does .* (reduce|improve|prevent)|versus)\b/i.test(text)) return 'intervention';
+  if (str(f.I) || str(f.C)) return ['cohort','cross','casecontrol'].includes(f.design) ? 'exposure' : 'intervention';
+  return 'descriptive';
+}
+
 // ---------- the template, by its design ----------
 
 const GUIDE_NAME = (design) => designById(design)?.guide.split(' ')[0];
@@ -130,9 +177,11 @@ export const asAssociation = (text) => str(text).replace(new RegExp(EFFECT.sourc
 // ---------- what each step starts with ----------
 
 /** The question, from its four parts. */
-export function questionFrom({ P, I, C, O } = {}) {
+export function questionFrom({ P, I, C, O, questionKind } = {}) {
   if (!str(P) || !str(O)) return '';
   if (!str(I)) return `What is the ${mid(O).replace(/^the /, '')} among ${mid(P)}?`;
+  if (questionKind === 'exposure') return `Among ${mid(P)}, is ${mid(I)}${str(C) ? `, compared with ${mid(C)},` : ''} associated with ${mid(O)}?`;
+  if (questionKind === 'diagnostic') return `Among ${mid(P)}, how well does ${mid(I)} identify ${mid(O)}${str(C) ? ` compared with ${mid(C)}` : ''}?`;
   return `Among ${mid(P)}, does ${mid(I)}${str(C) ? `, compared with ${mid(C)},` : ''} change ${mid(O)}?`;
 }
 export function titleFrom({ P, I, O } = {}) {
@@ -470,7 +519,7 @@ const BUILT_ON = {
 };
 // The fields a step holds. title, sample size, timeline and budget stay where the proposal always kept them.
 const FIELDS = {
-  idea: ['idea', 'why'], question: ['P', 'I', 'C', 'O', 'question', 'title'], known: ['search', 'known'], gap: ['gap'],
+  idea: ['idea', 'why'], question: ['P', 'I', 'C', 'O', 'question', 'title', 'questionKind'], known: ['search', 'known'], gap: ['gap'],
   aims: ['general', 'aims', 'hypothesis', 'benefit'], design: ['design', 'unit', 'setting', 'include', 'exclude', 'sampling', 'given', 'harms', 'collect'],
   sample: [], measures: ['vars', 'analysis', 'weak'], criteria: ['include', 'exclude', 'limits'], search: ['sources', 'strategy', 'selection', 'items'],
   synth: ['rob', 'analysis'], plan: ['ethics', 'team'], document: [],
@@ -481,9 +530,25 @@ const basis = (id, p, papers) => print((BUILT_ON[id] || []).map((k) => (k === 'p
   // A question that stayed put while its parts changed is still a change for the steps built on it.
   : k === 'question' && staleWords(p).question ? [p.chain.f.question, partsOf(p.chain.f)] : p.chain?.f?.[k] ?? '')));
 
-export const emptyChain = () => ({ f: {}, auto: {}, ok: {}, made: {}, seen: ['idea'], papers: [] });
+const approvalContent = (id,p,papers = []) => print([
+  ...fieldsOf(id).map(key => p.chain?.f?.[key] ?? ''),
+  ...(id === 'known' ? [papers.map(x => x.id).sort()] : []),
+  ...(id === 'sample' ? [p.sampleSizeText || ''] : []),
+  ...(id === 'plan' ? [p.timeline || [], p.budget || [], p.currency || ''] : []),
+]);
+/** Older approvals are given a baseline before a local edit, not retroactively revoked. */
+export function withApprovalBaseline(p,papers = []) {
+  if (!p?.chain) return p;
+  const approved = { ...(p.chain.approved || {}) };
+  let changed = false;
+  for (const id of Object.keys(p.chain.ok || {})) if (!approved[id]) {
+    approved[id] = approvalContent(id,p,papers); changed = true;
+  }
+  return changed ? { ...p, chain:{ ...p.chain, approved } } : p;
+}
+export const emptyChain = () => ({ f: {}, auto: {}, ok: {}, made: {}, seen: ['idea'], papers: [], approved: {} });
 
-const partsOf = (f) => print([f?.P, f?.I, f?.C, f?.O].map(str));
+const partsOf = (f) => print([...([f?.P, f?.I, f?.C, f?.O].map(str)),...(f?.questionKind?[f.questionKind]:[])]);
 const timePrint = (t) => print(list(t).map((x) => [x.name, Number(x.months), str(x.start).slice(0, 7)]));
 
 const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
@@ -607,7 +672,10 @@ export function settle(p, papers = []) {
       }
     }
     // Nothing of yours in it: it was carried forward whole, so there is nothing for you to look at again.
-    if (ch.ok[step.id] && !ownFields(step.id, next).length && step.id !== 'sample') ch.ok[step.id] = basis(step.id, next, papers);
+    if (ch.ok[step.id] && !ownFields(step.id, next).length && step.id !== 'sample' && !ch.phaseReviewed?.[step.id]) {
+      ch.ok[step.id] = basis(step.id,next,papers);
+      if(ch.approved?.[step.id])ch.approved={...ch.approved,[step.id]:approvalContent(step.id,next,papers)};
+    }
   }
   const f = ch.f;
   // Which parts the question and the title were written from, so a later change of a part is noticed.
@@ -686,7 +754,7 @@ export function needs(id, p, papers = []) {
   const f = p?.chain?.f || {};
   const out = [];
   const want = (ok, en, ar) => { if (!ok) out.push({ en, ar }); };
-  if (id === 'idea') want(str(f.idea), 'your idea', 'فكرتك');
+  if (id === 'idea') want(str(f.idea) || str(f.question), 'your idea or question', 'فكرتك أو سؤالك');
   if (id === 'question') { want(str(f.P), 'who it is about', 'الفئة'); want(str(f.O), 'the outcome', 'النتيجة'); want(str(f.question), 'the question', 'السؤال'); for (const b of guessesIn(f)) want(false, `your decision on ${b}`, `قرارك بشأن ${b}`); }
   if (id === 'known') { want(papers.length >= 3, `at least 3 papers (you have ${papers.length})`, `ثلاث أوراق على الأقل (لديك ${papers.length})`); want(str(f.known), 'the review of what they say', 'مراجعة ما تقوله'); }
   if (id === 'gap') want(str(f.gap), 'the gap', 'الفجوة');
@@ -711,15 +779,16 @@ export function chainState(p, papers = []) {
   const steps = body.map((x) => {
     const left = needs(x.id, p, papers);
     const okd = Boolean(c.ok?.[x.id]) && !left.length;
-    const state = !okd ? 'later' : c.ok[x.id] !== basis(x.id, p, papers) ? 'check' : 'done';
+    const state = !okd ? 'later' : c.ok[x.id] !== basis(x.id,p,papers) || (c.approved?.[x.id] && c.approved[x.id] !== approvalContent(x.id,p,papers)) ? 'check' : 'done';
     return { ...x, left, state, out: outputOf(x.id, p, papers) };
   });
   const at = steps.findIndex((x) => x.state === 'later');
   if (at !== -1) steps[at].state = 'now';
-  const all = at === -1;
+  const check = steps.filter(x => x.state === 'check').map(x => x.id);
+  const all = at === -1 && check.length === 0;
   steps.push({ ...DOC, left: [], state: all ? 'now' : 'later', out: '' });
-  const done = steps.filter((x) => x.state === 'done' || x.state === 'check').length;
-  return { steps, done, total: body.length, all, next: at === -1 ? 'document' : steps[at].id, check: steps.filter((x) => x.state === 'check').map((x) => x.id) };
+  const done = steps.filter(x => x.state === 'done').length;
+  return { steps, done, total: body.length, all, next: at === -1 ? check[0] || 'document' : steps[at].id, check };
 }
 
 /** One line of what a step hands on. */
@@ -727,7 +796,7 @@ export function outputOf(id, p, papers = []) {
   const f = p?.chain?.f || {};
   const n = (k, one, many = `${one}s`) => `${k} ${k === 1 ? one : many}`;
   switch (id) {
-    case 'idea': return cut(f.idea);
+    case 'idea': return cut(f.idea || f.question);
     case 'question': return cut(f.question);
     case 'known': return papers.length ? `${n(papers.length, 'paper')} kept${str(f.known) ? ', review written' : ''}` : '';
     case 'gap': return cut(f.gap);
@@ -747,12 +816,13 @@ const touch = (p, id) => ({ ...p, chain: { ...emptyChain(), ...p.chain, seen: [.
 /** Opens a step: its first draft is filled in from the steps before it. */
 export const openStep = (p, id, papers = []) => settle(touch(p, id), papers);
 /** Changes fields of the chain, and carries the change forward. */
-export const setFields = (p, change, papers = []) => settle({ ...p, chain: { ...emptyChain(), ...p.chain, f: { ...(p.chain?.f || {}), ...change } } }, papers);
+export const setFields = (p, change, papers = []) => { const base=withApprovalBaseline(p,papers); return settle({...base,chain:{...emptyChain(),...base.chain,f:{...(base.chain?.f||{}),...change}}},papers); };
 /** Confirms a step: its output is handed to the next one. */
 export function confirmStep(p, id, papers = []) {
   const at = touch(p, id);
   const ready = settle(at, papers);
-  return { ...ready, chain: { ...ready.chain, ok: { ...ready.chain.ok, [id]: basis(id, ready, papers) } } };
+  if(needs(id,ready,papers).length)return ready;
+  return { ...ready, chain: { ...ready.chain, ok: { ...ready.chain.ok, [id]: basis(id, ready, papers) }, approved:{...(ready.chain.approved||{}),[id]:approvalContent(id,ready,papers)} } };
 }
 /** Puts the app's draft back into a step, from the steps before it as they are now. */
 export function redraft(p, id, papers = []) {
@@ -827,6 +897,7 @@ const SECTION_STEP = {
 export function openPoints(p, papers = []) {
   const t = templateOf(p);
   const out = [];
+  if (p?.importCitationPending) out.push({step:'document',en:'Imported reference numbering is not reconciled with linked papers. Verify references before sharing.',ar:'ترقيم المراجع المستوردة غير مطابق للمراجع المرتبطة. تحقّق منها قبل المشاركة.'});
   if (!str(p?.title)) out.push({ step: 'question', en: 'The title is empty', ar: 'العنوان فارغ' });
   for (const x of t.sections) if (x.id !== 'title' && !str(p?.sections?.[x.id])) out.push({ step: SECTION_STEP[x.id] || 'document', en: `“${x.name}” is empty`, ar: `«${x.name}» فارغ` });
   if (!isReview(p) && !str(p?.sampleSizeText)) out.push({ step: 'sample', en: 'There is no sample size', ar: 'لا يوجد حجم عينة' });
@@ -901,7 +972,7 @@ export function mismatches(p, now = Date.now()) {
 }
 
 /** The papers [1], [2]… stand for in the saved text, and every paper that can be cited by name. */
-export const claimSources = (p, papers = []) => ({ listed: list(p?.litRefs).length ? listedPapers(p.litRefs, papers) : papers, papers });
+export const claimSources = (p, papers = []) => p?.importCitationMode === 'manual' || p?.importCitationPending ? {listed:[],papers:[]} : ({ listed: list(p?.litRefs).length ? listedPapers(p.litRefs, papers) : papers, papers });
 /** The sections that rest on papers, in the order of the document. */
 export const CITING = ['background', 'rationale', 'need', 'gap', 'litreview', 'summary', 'significance', 'impact'];
 /** Citations no paper answers to, and cited sentences their paper does not support. */
@@ -989,6 +1060,7 @@ export function fullProposal(p, references = [], { appendices = true, now = Date
   // One numbering through the whole document, in the order each paper is first used.
   const kept = papers || references.map((ref, i) => ({ id: `r${i}`, ref }));
   const line = (x) => (x.ref ? x.ref : formatReference(x, 'vancouver'));
+  if(p.importCitationPending)out.push('**Draft reference note:** Imported reference numbering has not been reconciled with the project library. Verify the original reference list and each citation before use.','');
   const shown = t.sections.filter((x) => x.id !== 'title' && str(p.sections?.[x.id]));
   const cites = numberCitations(shown.map((x) => p.sections[x.id]), { ...claimSources(p, kept), format: line });
   shown.forEach((x, i) => { head(x.name); out.push(cites.texts[i], ''); });
@@ -1008,7 +1080,7 @@ export function fullProposal(p, references = [], { appendices = true, now = Date
     const used = new Set(cites.cited.map((x) => x.id));
     const rest = kept.filter((x) => !used.has(x.id));
     if (rest.length) out.push('### Also read', '', ...rest.map((x) => `- ${line(x)}`), '');
-  } else if (kept.length) { head('References'); out.push(...kept.flatMap((x, i) => [`${i + 1}. ${line(x)}`, ''])); }
+  } else if (kept.length) { head(p.importCitationMode==='manual'||p.importCitationPending?'Linked papers (not numbered against imported citations)':'References'); out.push(...kept.flatMap((x, i) => [`${p.importCitationMode==='manual'?'-':`${i + 1}.`} ${line(x)}`, ''])); }
   if (appendices && !isReview(p) && p.chain) {
     let letter = 65;
     const appendix = (name, body) => { out.push('[pagebreak]', '', `## Appendix ${String.fromCharCode(letter)}. ${name}`, '', body, ''); letter += 1; };

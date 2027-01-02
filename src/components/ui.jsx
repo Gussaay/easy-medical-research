@@ -1,6 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { placeForPath } from '../lib/modules.js';
+import { savePaperForProject, savedEvidencePaper, scopedEvidencePapers } from '../lib/evidenceWorkspace.js';
+import { proposalAccess, proposalPublisherLink } from '../lib/proposalSearch.js';
+import { usePick } from '../lib/pick.js';
 import { explicitScope } from '../lib/projectscope.js';
 import { stageById } from '../lib/pathways.js';
 import { projectForPath } from '../lib/projects.js';
@@ -10,7 +13,7 @@ import { getStore, setStore, uid, useStore } from '../lib/store.js';
 import { SyncPill } from './SyncStatus.jsx';
 import { citedFrom, citedText } from '../lib/metricSource.js';
 import { summarizePaper } from '../lib/ai.js';
-import { checkRetractionsAndAccess, europePmcFullText, relatedPapers } from '../lib/sources.js';
+import { checkRetractionsAndAccess, europePmcOpenText, relatedPapers } from '../lib/sources.js';
 import { designGrade } from '../lib/answers.js';
 import { plainText } from '../lib/plainText.js';
 import ShareCard from './ShareCard.jsx';
@@ -192,30 +195,38 @@ export function authorLine(paper) {
 
 /** Save a paper into the library (first project, or unfiled). */
 export function saveToLibrary(paper, projectId = null) {
-  const library = getStore('library', []);
-  if (library.some((p) => p.id === paper.id)) return false;
-  setStore('library', [{ ...paper, projectId, savedAt: Date.now() }, ...library]);
+  const kept = savePaperForProject(paper, projectId, getStore('library', []), uid);
+  if (!kept.inserted) return false;
+  setStore('library', kept.library);
   return true;
 }
 
-export function PaperCard({ paper, saved, onSaved, hideRelated, children }) {
+export function PaperCard({ paper, saved, onSaved, hideRelated, children, targetProjectId }) {
   const { pathname, search } = useLocation();
   const routeScope = explicitScope(pathname, search);
-  const destination = routeScope ? routeScope.id : projectForPath(pathname, search)?.project?.id || null;
+  const picked=usePick();
+  const destination = targetProjectId!==undefined ? targetProjectId : routeScope ? routeScope.id : picked??projectForPath(pathname, search)?.project?.id??null;
   const [open, setOpen] = useState(false);
   const [summary, setSummary] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  const [justSaved, setJustSaved] = useState(false);
+  const [library] = useStore('library', []);
+  const [proposals] = useStore('proposals', []);
+  const savedPaper = savedEvidencePaper(paper,scopedEvidencePapers(library,destination,proposals));
   const [related, setRelated] = useState(null);
   const [access, setAccess] = useState(paper.oaPdf || paper.retracted ? { retracted: paper.retracted, oaPdf: paper.oaPdf } : null);
-  const [fullText, setFullText] = useState(paper.fullText || '');
+  const [readingText]=useStore('readingText',{});
+  const [fullText, setFullText] = useState(()=>paper.fullText || (savedPaper?readingText['lib:'+savedPaper.id]?.text:'') || '');
+  const [textStatus,setTextStatus]=useState('');
+  const [truncated,setTruncated]=useState(false);
   const [accessBusy, setAccessBusy] = useState('');
   const [relatedBusy, setRelatedBusy] = useState(false);
   const [settings] = useStore('settings', {});
   const style = settings.style || 'apa';
   const PL = (en, ar) => (settings.lang === 'ar' ? ar : en);
-  const isSaved = saved || justSaved;
+  const isSaved = Boolean(savedPaper || (saved&&pathname==='/library'&&targetProjectId===undefined));
+  const publisher = proposalPublisherLink(paper);
+  const fullStatus = proposalAccess(paper);
 
   const runSummary = async () => {
     setBusy(true); setError('');
@@ -245,6 +256,7 @@ export function PaperCard({ paper, saved, onSaved, hideRelated, children }) {
       )}
       <h3 className="mt-1 text-[17px] font-extrabold leading-snug">{plainText(paper.title)}</h3>
       <p className="muted mt-0.5 text-sm">{authorLine(paper)}</p>
+      <p className="muted mt-1 text-[12px] leading-4" data-evidence-source-status>{[...new Set(paper.foundIn || [paper.source])].filter(Boolean).join(' · ')}{paper.abstract ? PL(' · Abstract available',' · الملخص متاح') : PL(' · Metadata only',' · بيانات مرجعية فقط')}{fullStatus==='open-indexed' ? PL(' · Open text indexed',' · نص مفتوح مفهرس') : fullStatus==='open-link-only' ? PL(' · Open-access link indexed',' · رابط وصول مفتوح مفهرس') : fullStatus==='not-open-indexed' ? PL(' · No open version indexed',' · لا نسخة مفتوحة مفهرسة') : PL(' · Full-text access unknown',' · الوصول للنص غير معروف')}</p>
 
       {paper.abstract && (
         <>
@@ -260,7 +272,7 @@ export function PaperCard({ paper, saved, onSaved, hideRelated, children }) {
         <button
           className={isSaved ? 'btn-soft min-h-[40px] px-3 text-sm' : 'btn-primary min-h-[40px] px-3 text-sm'}
           disabled={isSaved}
-          onClick={() => { if ((!destination || getStore('projects', []).some(p=>p?.id===destination)) && saveToLibrary(paper,destination)) { setJustSaved(true); onSaved?.(); } }}
+          onClick={() => { if ((!destination || getStore('projects', []).some(p=>p?.id===destination)) && saveToLibrary(paper,destination)) { if(fullText){const kept=savedEvidencePaper(paper,scopedEvidencePapers(getStore('library',[]),destination,getStore('proposals',[])));if(kept)setStore('readingText',{...getStore('readingText',{}),['lib:'+kept.id]:{text:fullText.slice(0,60000),kind:'full',at:Date.now()}});} onSaved?.(); } }}
         >
           {isSaved ? <Check size={16} /> : <BookMarked size={16} />} {isSaved ? PL('In library', 'في المكتبة') : PL('Save', 'احفظ')}
         </button>
@@ -305,32 +317,44 @@ export function PaperCard({ paper, saved, onSaved, hideRelated, children }) {
           </a>
         )}
         {access && !access.oaPdf && !access.retracted && (
-          <span className="muted self-center text-[13px] font-semibold">{PL('No free copy found · not retracted', 'لا توجد نسخة مجانية · غير مسحوبة')}</span>
+          <span className="muted self-center text-[13px] font-semibold">{PL('No free copy found in this check', 'لم تُعثر على نسخة مجانية في هذا الفحص')}</span>
         )}
-        {(paper.pmid || paper.doi) && !fullText && (
+        {(paper.pmid || paper.doi || paper.pmcid) && !fullText && (
           <button
             className="btn-soft min-h-[40px] px-3 text-sm"
             disabled={Boolean(accessBusy)}
             onClick={async () => {
               setAccessBusy('full'); setError('');
               try {
-                const text = await europePmcFullText(paper);
-                if (text) setFullText(text);
-                else setError(PL('No open-access full text in Europe PMC for this paper. The abstract is what we can lawfully use.', 'لا يوجد نص كامل مفتوح لهذه الورقة في Europe PMC. الملخص هو ما يمكننا استخدامه قانونيًا.'));
+                const owner=getStore('account',null)?.uid;
+                const hit = await europePmcOpenText(paper);
+                if(owner!==getStore('account',null)?.uid){setAccessBusy('');return;}
+                setTextStatus(hit.status);setTruncated(Boolean(hit.truncated));
+                if (hit.status==='open-text'&&hit.text) {
+                  const text=hit.text;
+                  setFullText(text);
+                  // Cache lawful text with the exact saved association only.
+                  const association=savedEvidencePaper(paper,scopedEvidencePapers(getStore('library',[]),destination,getStore('proposals',[])));
+                  if(association)setStore('readingText',{...getStore('readingText',{}),['lib:'+association.id]:{text:text.slice(0,60000),kind:'full',at:Date.now()}});
+                }
+                else setError(PL('Full text is not available in this reader. Try the publisher/access link or a lawfully held PDF. An abstract check is not full-text appraisal.', 'النص الكامل غير متاح في قارئ التطبيق. جرّب رابط الناشر أو ملف PDF متاحًا قانونيًا. فحص الملخص ليس تقييمًا للنص الكامل.'));
               } catch { setError(PL('Europe PMC could not be reached.', 'تعذّر الوصول إلى Europe PMC.')); }
               setAccessBusy('');
             }}
           >
             {accessBusy === 'full' ? <Loader2 size={16} className="animate-spin" /> : <FileText size={16} />}
-            {PL('Full text', 'النص الكامل')}
+            {PL('Read inside app', 'اقرأ داخل التطبيق')}
           </button>
         )}
+        {publisher && <a className="btn-soft min-h-[40px] px-3 text-sm" href={publisher} target="_blank" rel="noreferrer"><ExternalLink size={16}/>{PL('Publisher / access options','الناشر / خيارات الوصول')}</a>}
+        {savedPaper && <Link className="btn-soft min-h-[40px] px-3 text-sm" to={'/read?'+new URLSearchParams({paper:savedPaper.id,open:'paper',...(destination?{project:destination}:{text:'1'})}).toString()}>{PL('Study this paper','ادرس هذه الورقة')}</Link>}
         <ShareCard paper={{ ...paper, retracted: access?.retracted ?? paper.retracted, oaPdf: access?.oaPdf || paper.oaPdf }} ar={settings.lang === 'ar'} />
         {children}
       </div>
       {fullText && (
         <div className="mt-3 rounded-2xl bg-brand-50/60 p-3.5">
-          <p className="eyebrow">{PL(`Open-access full text (Europe PMC) · ${fullText.split(/\s+/).length.toLocaleString()} words`, `النص الكامل المفتوح (Europe PMC) · ${fullText.split(/\s+/).length.toLocaleString()} كلمة`)}</p>
+          <p className="eyebrow">{PL(`Open-access text (Europe PMC) · ${fullText.split(/\s+/).length.toLocaleString()} words`, `النص المفتوح (Europe PMC) · ${fullText.split(/\s+/).length.toLocaleString()} كلمة`)}</p>
+          {(truncated||fullText.length>=60000)&&<p className="muted text-xs">{PL('Text excerpt is capped; use the publisher or authorized PDF for complete appraisal.','المقتطف محدود الطول؛ استخدم الناشر أو PDF مصرحًا به للتقييم الكامل.')}</p>}
           <p className="mt-1.5 max-h-64 overflow-y-auto whitespace-pre-wrap text-sm leading-relaxed text-slate-700">{fullText}</p>
           <div className="mt-2 flex flex-wrap gap-2">
             <CopyButton text={fullText} label={PL('Copy full text', 'انسخ النص الكامل')} />
@@ -339,13 +363,14 @@ export function PaperCard({ paper, saved, onSaved, hideRelated, children }) {
         </div>
       )}
 
+      {textStatus&&textStatus!=='open-text'&&<p className="muted text-xs" role="status">{PL('Access check: ','فحص الوصول: ')}{textStatus}</p>}
       <ErrorNote error={error} />
       {related && (
         <div className="mt-3 space-y-3 rounded-2xl bg-brand-50/60 p-3">
           <p className="eyebrow">{PL('Around this paper: the studies keyword search misses', 'حول هذه الورقة: دراسات لا يجدها البحث بالكلمات')}</p>
           {!related.length && <p className="muted text-sm font-semibold">{PL('No related papers traced for this one.', 'لم نجد أوراقًا مرتبطة بهذه الورقة.')}</p>}
           {related.map((r) => (
-            <PaperCard key={r.id} paper={r} hideRelated />
+            <PaperCard key={r.id} paper={r} targetProjectId={destination} hideRelated />
           ))}
         </div>
       )}

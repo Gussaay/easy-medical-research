@@ -104,7 +104,7 @@ test('A review marks its four steps, and Home says how far the screening is', ()
   const s = workSigns(factsOf(x, stores));
   const t = nextTask(x, null, { steps: s });
   assert.equal(t.en, 'Screen them: 2 to screen, 1 included');
-  assert.equal(t.stageEn, 'Stage 4, Data & analysis (studies)');
+  assert.equal(t.stageEn, 'Data or studies');
 });
 
 test('A submission marks the Publish steps, and Home waits for the journal or asks for the reply', () => {

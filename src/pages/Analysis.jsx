@@ -26,6 +26,9 @@ import { AdvancedModelsSection } from '../components/round2.jsx';
 import ResultsCheck from '../components/ResultsCheck.jsx';
 import { levelsOf, pText, primaryInference, nice, outcomePlan, resultFingerprint, runAnalysis, trajectoryIssues, unlabelledCodes } from '../lib/analysisplus.js';
 import { OutcomePlanSection, ResultDetails, ResultsHistory } from '../components/AnalysisView.jsx';
+import { analysisArtifactFresh, analysisSourceVersion, resultTextForManuscript, analysisArtifactId, analysisMethodKey } from '../lib/analysisArtifacts.js';
+import { getDoc, saveDoc } from '../lib/manudoc.js';
+import { applyFix, findSection } from '../lib/tracked.js';
 import { AiUseNote } from '../components/AiLocked.jsx';
 
 // Tests that run through the checked engine: group tables, direction in words, weight and outlier checks.
@@ -121,6 +124,10 @@ export default function Analysis() {
   const every = [...files.mine, ...files.others];
   const storedSet = (byHand && every.find((d) => d.id === activeId)) || openFirst(files.mine.some((d) => d.id === activeId) || !activeId ? files.mine : every, activeId);
   const dataset = useMemo(() => normalizeDataset(storedSet), [storedSet]);
+  const sourceVersion=useMemo(()=>analysisSourceVersion(dataset),[dataset]);
+
+  const linkedForResult=dataset&&home?.id&&(dataset.projectId===home.id||(!dataset.projectId&&home.dataId===dataset.id));
+  const manuscriptReady=linkedForResult&&home.manuscript;
   useEffect(()=>{ setAiPermission(false); setCleanReason(''); setUndo(null); },[dataset?.id]);
   const maySend = !!dataset?.syntheticTeaching || aiPermission;
   const cleanLog = (dataset?.cleaningAudit || []).map(entry => entry.at+' · '+entry.operation+' · '+entry.detail+' · '+entry.reason);
@@ -143,7 +150,7 @@ export default function Analysis() {
     [dataset, outcome, roles],
   );
   const history = (dataset && histories && Array.isArray(histories[dataset.id]) ? histories[dataset.id] : []);
-  const setHistory = (items) => setHistories({ ...(histories || {}), [dataset.id]: items.slice(0, 30) });
+  const setHistory = (items) => setHistories(now=>({...(now||{}),[dataset.id]:items.slice(0,30)}));
   const extraIssues = useMemo(() => {
     if (!dataset) return [];
     const out = trajectoryIssues(dataset.fields, dataset.records).map((t) => ({ severity: 'high', message: t.message }));
@@ -151,6 +158,8 @@ export default function Analysis() {
     return out;
   }, [dataset]);
   const usesGroups = Boolean(cluster) && ['compare', 'categorical','correlation','linear', 'logistic'].includes(test) && ![varA, varB, ...predictors].includes(cluster);
+  const currentSpec={test,varA,varB,predictors:[...predictors],event,diag,...(usesGroups?{cluster,outcome}:{})};
+  const resultFresh=!result||(result._datasetId===dataset?.id&&result._sourceVersion===sourceVersion&&analysisMethodKey(result._spec)===analysisMethodKey(currentSpec));
   const run = () => {
     setError(''); setResult(null);
     try {
@@ -168,21 +177,42 @@ export default function Analysis() {
       };
       // Same data and same choice, same codes: two runs or two people can compare at a glance.
       out._fp = resultFingerprint(dataset, out._spec, out);
-      setResult(out);
+      out._datasetId=dataset?.id;
+      out._sourceVersion=sourceVersion;
       // Kept by name for this dataset, so the result is still here after a reload.
       if (test !== 'diagnostic') {
         const label = (name) => dataset.fields.find((f) => f.name === name)?.label || name;
         const name = [label(varA), varB && label(varB), [...predictors].map(label).join(', ')].filter(Boolean).join(test === 'compare' ? ' by ' : ' × ');
-        const key = JSON.stringify([test, varA, varB, [...predictors].sort(), event, ...(usesGroups ? [cluster] : [])]);
+        const key=analysisArtifactId(out._spec,out._fp);
         const brief = primaryInference(out).summary;
-        setHistory([{ id: key, name, summary: brief, spec: { test, varA, varB, predictors: [...predictors], event, ...(usesGroups ? { cluster, outcome } : {}) }, at: Date.now() }, ...history.filter((h) => h.id !== key)]);
+        out._artifactId=key;
+        setHistory([{ ...(history.find(h=>h.id===key)||{}),id:key,name,summary:brief,spec:{test,varA,varB,predictors:[...predictors],event,...(usesGroups?{cluster,outcome}:{})},datasetId:dataset.id,sourceVersion,fp:out._fp,output:resultTextForManuscript(resultLines(out)),at:Date.now()},...history.filter(h=>h.id!==key)]);
       }
+      setResult(out);
       // The graphical abstract builder offers this as the key result.
       const summary = out.view?.cluster ? primaryInference(out).summary : resultLines(out).replace(/\*\*/g, '').split('\n').filter(Boolean).slice(0, 2).join('. ');
-      setStore('lastResult', { line: summary, test: primaryInference(out).test || test, dataset: dataset?.name || '', projectId: dataset?.projectId || (projects.find(p => p?.dataId === dataset?.id)?.id || null), at: Date.now() });
+      if(test!=='diagnostic')setStore('lastResult', { line: summary, test: primaryInference(out).test || test, dataset: dataset?.name || '', datasetId:dataset?.id,sourceVersion,fp:out._fp, projectId: dataset?.projectId || (projects.find(p => p?.dataId === dataset?.id)?.id || null), at: Date.now() });
     } catch (e) {
       setError(e.message);
     }
+  };
+
+  const insertResult=()=>{
+    try{
+      const project=getStore('projects',[]).find(p=>p.id===home?.id);
+      const live=getStore('datasets',[]).find(d=>d.id===result?._datasetId);
+      if(!project||!live||(live.projectId?live.projectId!==project.id:project.dataId!==live.id))throw Error('This result does not belong to the current project.');
+      if(result._sourceVersion!==analysisSourceVersion(normalizeDataset(live)))throw Error('The dataset changed. Run the analysis again before using these numbers.');
+      const doc=getDoc(project.id,project.manuscript?.name);
+      if(!doc||findSection(doc,'results')<0)throw Error('Create a Results section in this project’s manuscript first.');
+      const text=resultTextForManuscript(resultLines(result));
+      if(doc.paras.some(p=>(p.t??p.o)===text))throw Error('This exact result already appears in the manuscript.');
+      const fingerprint=result._fp.input+'-'+result._fp.result;
+      const change=applyFix(doc,{kind:'append',section:'results',text,by:'Analysis',why:'Computed result from '+dataset.name+'; fingerprint '+fingerprint+'. Review wording and assumptions before acceptance.'});
+      saveDoc(project.id,change.doc,{label:'Insert computed result as suggestion',by:'Analysis'});
+      if(result._artifactId)setHistory(history.map(h=>h.id===result._artifactId?{...h,projectId:project.id,manuscriptParaId:change.id,insertedAt:Date.now()}:h));
+      setNote('Added as a tracked change in this manuscript’s Results. Open the editor to accept or reject it.');
+    }catch(e){setError(e.message);}
   };
 
   // A suggestion from the plan sets the test and its variables, then runs it.
@@ -566,10 +596,11 @@ export default function Analysis() {
             <FlaskConical size={18} /> Run analysis
           </button>
 
-          {result && (
+          {result&&!resultFresh&&<p className="rounded-2xl bg-amber-50 p-3 font-semibold text-sm text-amber-900">The data or field definitions changed, or the analysis settings are different. Re-run this analysis before using its result.</p>}
+          {result && resultFresh && (
             <div className="rounded-2xl bg-brand-50 p-3.5">
               {result._note && <p className="muted mb-1.5 text-[13px] font-semibold leading-relaxed">{result._note}</p>}
-              <AiText text={resultLines(result)} save label="Test result" />
+              <AiText text={resultLines(result)} />
               <ResultDetails view={result.view} />
               {result._fp && (
                 <p className="muted mt-2 text-[12px] leading-5" data-testid="result-fingerprint">
@@ -578,6 +609,7 @@ export default function Analysis() {
               )}
               <div className="mt-2 flex flex-wrap gap-2">
                 <CopyButton text={[result._note, result.view?.direction, resultLines(result).replace(/\*\*/g, ''), ...(result.view?.notes || []), result.view?.adjusted?.message, result._fp && `Result fingerprint ${result._fp.input}-${result._fp.result} (statistics v${result._fp.version}, seed ${result._fp.seed}, ${result._fp.records} records)`].filter(Boolean).join('\n')} label="Copy result" />
+                {manuscriptReady&&result._spec?.test!=='diagnostic'&&<button className="btn-primary" onClick={insertResult}>Suggest in manuscript Results</button>}
                 <AiUseNote/>
                 {!dataset.syntheticTeaching && <label className="flex items-start gap-2 text-xs"><input type="checkbox" checked={aiPermission} onChange={e=>setAiPermission(e.target.checked)}/> I confirm these summaries are non-identifying and the AI processing is authorised.</label>}
                 <button
@@ -602,7 +634,7 @@ export default function Analysis() {
       )}
 
       {tab === 'analyse' && (
-        <ResultsHistory items={history} onOpen={runSuggested} onRemove={(id) => setHistory(history.filter((h) => h.id !== id))} />
+        <ResultsHistory items={history.map(h=>({...h,stale:!analysisArtifactFresh(h,dataset)}))} onOpen={runSuggested} onRemove={(id) => setHistory(history.filter((h) => h.id !== id))} />
       )}
 
       {tab === 'tables' && dataset && (

@@ -5,7 +5,7 @@ import { ErrorNote, saveToLibrary } from './ui.jsx';
 import { plainText } from '../lib/plainText.js';
 import { useAiReady } from './AiLocked.jsx';
 import SampleSize from './SampleSize.jsx';
-import DocView from './DocView.jsx';
+import ProposalDocumentEditor from './ProposalDocumentEditor.jsx';
 import Waiting from './Waiting.jsx';
 import ClaimCheck, { ProposalProgress } from './ClaimCheck.jsx';
 import { useDetailedWorking } from '../lib/working.js';
@@ -18,22 +18,26 @@ import { readSection } from '../lib/proposalfill.js';
 import { isIdName } from '../lib/proposalpeople.js';
 import { isProduct, participantsOf } from '../lib/proposalpeople.js';
 import { searchEuropePmcPage, searchPubMedPage } from '../lib/sources.js';
-import { broaderProposalQuery, nextProposalSearch, proposalRank, proposalSearchHasMore, proposalSearchSuggestions, safeProposalQuery, sameProposalPaper, startProposalSearch } from '../lib/proposalSearch.js';
+import { broaderProposalQuery, nextProposalSearch, proposalRank, proposalSearchHasMore, proposalSearchSuggestions, safeProposalQuery, sameProposalPaper, startProposalSearch, getEvidenceSearch, keepEvidenceSearch } from '../lib/proposalSearch.js';
 import ProposalPaperResult from './ProposalPaperResult.jsx';
+import { savePaperForProject } from '../lib/evidenceWorkspace.js';
 import { searchError } from '../lib/netError.js';
 import { formatReference } from '../lib/citations.js';
 import { CURRENCIES, DEFAULT_PHASES, TEMPLATES, buildTimeline, endMonth, money, wordCount } from '../lib/proposal.js';
 import {
   CITING, DESIGNS, VAR_ROLES, VAR_TYPES, after, aimsPage, applySuggestion, budgetTotal, builtOn, calcFor, canAsk, chainState, claimSources, clusterWords, confirmStep, consentForm, coverLabels, dataForm, designById, fileName, followSteps, formName,
-  fullProposal, gapText, isCluster, isRandomised, isReview, isTrial, measureFor, openPoints, openStep, ownSections, papersOf, readSuggestion, redraft, setFields, settle, shorterSteps, staleAnalysis, staleWords, keepAnalysis, stepById, stepPrompt, suggestDesign, templateOf, titleFrom,
+  fullProposal, gapText, withApprovalBaseline, phasesOf, phaseForStep, openPhase, confirmPhase, questionFramework, isCluster, isRandomised, isReview, isTrial, measureFor, openPoints, openStep, ownSections, papersOf, readSuggestion, redraft, setFields, settle, shorterSteps, staleAnalysis, staleWords, keepAnalysis, stepById, stepPrompt, suggestDesign, templateOf, titleFrom,
 } from '../lib/proposalchain.js';
 import { guideNoteFor, guideOf } from '../lib/guide.js';
 import GuideCard from './GuideCard.jsx';
 import { aimsText } from '../lib/specificAims.js';
 import { markdownToDocx } from '../lib/docx.js';
-import { saveToDevice } from '../lib/saveFile.js';
+import { saveToDevice, exportDocument } from '../lib/saveFile.js';
+import DownloadActivity from './DownloadActivity.jsx';
+import ProjectSuggestions from './ProjectSuggestions.jsx';
 import { getStore, setStore, useStore } from '../lib/store.js';
 import { updateProject } from '../lib/projects.js';
+import { projectToolUrl } from '../lib/projectscope.js';
 import { MEMORY_ENABLED } from '../lib/projectMemory.js';
 import { currentMemoryScope, recordProposalApproval } from '../lib/projectMemoryStore.js';
 import { useArabic } from '../lib/lang.js';
@@ -88,123 +92,108 @@ export default function ProposalSteps({ id, at, onStep, onPanel }) {
     if (!old) return;
     const mine = papersOf(old, getStore('library', []) || []);
     if (old.projectId && !(getStore('projects',[]) || []).some(p=>p?.id===old.projectId)) return;
-    const scope=approvalStep&&MEMORY_ENABLED?currentMemoryScope(old.projectId):null;
-    const next = fn(old, mine);
+    const approvals = Array.isArray(approvalStep) ? approvalStep : approvalStep ? [approvalStep] : [];
+    const scope=approvals.length&&MEMORY_ENABLED?currentMemoryScope(old.projectId):null;
+    const next = fn(withApprovalBaseline(old,mine), mine);
+    if (next === old) return;
     setStore('proposals', now.map((x) => (x?.id === id ? next : x)));
-    if(scope&&approvalStep){
-      try { recordProposalApproval(scope.projectId,scope.ownerId,next,approvalStep); setMemoryNotice(''); }
+    if(scope&&approvals.length){
+      try { for (const approved of approvals) recordProposalApproval(scope.projectId,scope.ownerId,next,approved); setMemoryNotice(''); }
       catch(e){setMemoryNotice('Your proposal was saved, but the decision history could not be updated: '+String(e.message||'try again.'));}
     }
     // The project's own question is the one confirmed here, so the search, the review and the assistant all use it.
     const q = String(next.chain?.f?.question || '').trim();
-    if (project && next.chain?.ok?.question && q && q !== project.question) {
+    if (project && chainState(next,mine).steps.find(x=>x.id==='question')?.state==='done' && q && q !== project.question) {
       updateProject(project.id, { question: q, guide: { ...project.guide, reopened: (project.guide?.reopened || []).filter((x) => x !== 'question') } });
     }
   };
   const set = (fields) => change((x, mine) => setFields(x, fields, mine));
   const put = (fields) => change((x, mine) => settle({ ...x, ...fields }, mine));
 
-  // A step's first draft is made when it opens, from what is saved at that moment.
-  const seen = step && p.chain.seen.includes(step.id);
-  useEffect(() => { if (step && !seen) change((x, mine) => openStep(x, step.id, mine)); }, [step?.id, seen]); // eslint-disable-line react-hooks/exhaustive-deps
+  // The original ten component IDs still resolve to the same section. Entry fills local
+  // drafts for visible fields only; none is approved until the user approves this phase.
+  const phaseId = phaseForStep(step?.id);
+  const phases = p?.chain ? phasesOf(p, papers) : [];
+  const phase = phases.find(x => x.id === phaseId);
+  const seen = phase?.steps.every(x => p.chain.seen.includes(x.id));
+  useEffect(() => { if (phase && !seen) change((x, mine) => openPhase(x, phaseId, mine)); }, [phaseId, seen]); // eslint-disable-line react-hooks/exhaustive-deps
   const first = useRef(true);
   useEffect(() => {
-    if (first.current) { first.current = false; return; }
+    if (first.current) { first.current = false; if (!at || phaseId==='question') return; }
     setAll(false);
-    top.current?.scrollIntoView?.({ block: 'start', behavior: 'smooth' });
-  }, [step?.id]);
-  if (!step) return null;
-
-  const here = state.steps.find((x) => x.id === step.id);
-  const next = after(p, step.id);
-  const from = builtOn(step.id, p, papers);
-  const n = state.steps.findIndex((x) => x.id === step.id) + 1;
+    // Hash/deep links still land on the precise section, not a different screen.
+    const target = at && document.getElementById(`proposal-${id}-${at}`);
+    (target || top.current)?.scrollIntoView?.({ block: 'start', behavior: 'smooth' });
+  }, [at, phaseId, id]);
+  if (!step || !phase) return null;
+  const n = phases.findIndex(x => x.id === phase.id) + 1;
+  const next = phases[n];
   const props = { p, f: p.chain.f, papers, set, put, change, L, project };
-  const Body = BODIES[step.id];
-
+  const guide = (final = false) => project && <GuideCard key={final ? 'final-guide' : 'initial-guide'} kind="proposal" project={project} L={L} proposal={p} covered={[...templateOf(p).sections.map((x) => x.name), 'Timeline', 'Budget', 'References', 'Appendix']} text={final ? () => fullProposal(p, [], { papers }) : null} onParts={(guideParts) => put({ guideParts })} />;
+  // Put the author-written question first, with the idea/context as a related field.
+  const ordered = phase.id === 'question' ? [...phase.steps].sort((a,b) => (a.id === 'question' ? -1 : b.id === 'question' ? 1 : 0)) : phase.steps;
+  const complete = () => {
+    const ids = phase.steps.filter(x => x.id !== 'document').map(x => x.id);
+    change((x, mine) => confirmPhase(x, phase.id, mine), ids);
+    if (next) onStep(next.steps[0].id);
+    else document.getElementById(`proposal-${id}-document`)?.scrollIntoView?.({ block:'start', behavior:'smooth' });
+  };
+  const help = {
+    question: ['A descriptive question measures what is happening; an intervention question compares alternatives. Name the population, outcome and setting.','السؤال الوصفي يقيس ما يحدث؛ سؤال التدخل يقارن البدائل. حدّد الفئة والنتيجة والمكان.'],
+    background: ['Use your papers to distinguish what is established from your proposed gap. Each objective should answer part of the question.','استخدم مراجعك للتمييز بين المعرفة المثبتة والفجوة المقترحة. اربط كل هدف بالسؤال.'],
+    methodology: ['Choose a design that can answer the question, then justify the participants, sample size, measures and analysis. For reviews, define eligibility before screening.','اختر تصميماً يجيب عن السؤال، ثم برر المشاركين وحجم العينة والقياسات والتحليل. في المراجعات حدّد الأهلية قبل الفرز.'],
+    final: ['Review the actual text, check your institution’s requirements and confirm the ethics and practical plan before sharing.','راجع النص الفعلي ومتطلبات المؤسسة، وتحقق من الأخلاقيات والخطة قبل المشاركة.'],
+  };
   return (
-    <div className="space-y-3" data-proposal-step={step.id}>
-      <section ref={top} className="scroll-mt-24 rounded-[20px] border border-line bg-card p-3 shadow-card">
-        <div className="flex items-center justify-between gap-1" role="list" aria-label={L('The steps', 'الخطوات')}>
-          {state.steps.map((x, i) => (
-            <button key={x.id} type="button" role="listitem" onClick={() => onStep(x.id)} aria-current={x.id === step.id ? 'step' : undefined}
-              aria-label={`${i + 1}. ${L(x.en, x.ar)}${x.state === 'done' ? L(', done', '، تم') : x.state === 'check' ? L(', look again', '، راجعها') : ''}`} className="grid min-h-[40px] flex-1 place-items-center">
-              <span className={`grid h-[27px] w-[27px] place-items-center rounded-full text-[12px] font-bold ${x.state === 'check' ? 'bg-amber-100 text-amber-900 ring-1 ring-amber-400' : x.state === 'done' ? 'bg-brand-800 text-white' : 'bg-slate-100 text-slate-600'} ${x.id === step.id ? 'outline outline-2 outline-offset-2 outline-brand-800' : ''}`}>
-                {x.state === 'done' ? <Check size={14} aria-hidden="true" /> : x.state === 'check' ? '!' : i + 1}
-              </span>
-            </button>
-          ))}
-        </div>
-        <button type="button" onClick={() => setAll(!all)} aria-expanded={all} className="mt-1 flex min-h-[40px] w-full items-center gap-2 rounded-[12px] px-1 text-start text-[13px] font-semibold hover:bg-surface-wash">
-          <span className="min-w-0 flex-1">{state.check.length ? L(`${state.check.length} ${state.check.length === 1 ? 'step' : 'steps'} to look at again, because something before changed`, `${state.check.length} خطوات تحتاج إلى مراجعة بسبب تغيير سابق`) : state.all ? L('Every step is done. Your proposal is ready to read.', 'اكتملت كل الخطوات. مقترحك جاهز للقراءة.') : L(`${state.done} of ${state.total} steps done`, `أُنجز ${state.done} من ${state.total} خطوات`)}</span>
-          <span className="muted font-normal">{all ? L('Hide', 'إخفاء') : L('See all', 'عرض الكل')}</span>
-          <ChevronDown size={16} className={`shrink-0 transition-transform ${all ? 'rotate-180' : ''}`} aria-hidden="true" />
+    <div className="space-y-3" data-proposal-phase={phase.id}>
+      <section ref={top} className="scroll-mt-24 rounded-[18px] border border-line bg-card p-3">
+        <nav className="grid grid-cols-4 gap-1" aria-label={L('Proposal phases','مراحل المقترح')}>
+          {phases.map((x,i) => <button key={x.id} type="button" onClick={() => onStep(x.steps[0].id)} aria-current={x.id === phase.id ? 'step' : undefined} className={`flex min-h-[64px] flex-col items-center justify-center gap-1 rounded-xl px-1 text-center text-[11px] font-semibold leading-tight ${x.id===phase.id ? 'bg-brand-800 text-white' : 'bg-surface-wash'}`}>
+            <span className="grid h-6 w-6 place-items-center rounded-full border border-current font-bold">{x.status === 'done' ? <Check size={14} aria-label={L('Reviewed','رُوجعت')} /> : x.status === 'check' ? '!' : i+1}</span>
+            <span>{L(x.en,x.ar)}</span></button>)}
+        </nav>
+        <button type="button" onClick={() => setAll(!all)} aria-expanded={all} className="mt-2 flex min-h-[44px] w-full items-center justify-between gap-2 text-start text-[13px] font-semibold">
+          <span>{L(`Phase ${n} of 4 · ${phase.status === 'done' ? 'Reviewed' : phase.status === 'check' ? 'Review changed inputs' : 'Draft'}`, `المرحلة ${n} من 4 · ${phase.status === 'done' ? 'رُوجعت' : phase.status === 'check' ? 'راجع التغييرات' : 'مسودة'}`)}</span>
+          <span className="muted">{L('Outline','المحتويات')} <ChevronDown className="inline" size={15} /></span>
         </button>
-        {all && (
-          <ol className="mt-1 divide-y divide-line border-t border-line">
-            {state.steps.map((x, i) => (
-              <li key={x.id}>
-                <button type="button" onClick={() => onStep(x.id)} className="flex min-h-[48px] w-full items-start gap-3 px-1 py-2 text-start hover:bg-surface-wash">
-                  <span className="muted w-5 shrink-0 text-center text-[13px] font-semibold leading-5">{i + 1}</span>
-                  <span className="min-w-0 flex-1">
-                    <span className="block text-[14px] font-semibold leading-5">{L(x.en, x.ar)}</span>
-                    {x.out && <span className="muted block text-[12px] leading-4 [overflow-wrap:anywhere]" dir="auto">{x.out}</span>}
-                  </span>
-                  {x.state === 'done' && <Check size={16} className="mt-0.5 shrink-0 text-emerald-700" aria-hidden="true" />}
-                  {x.state === 'check' && <span className="shrink-0 text-[12px] font-semibold text-amber-800">{L('Look again', 'راجعها')}</span>}
-                </button>
-              </li>
-            ))}
-          </ol>
-        )}
+        {all && <ul className="border-t border-line">{phases.map(x => <li key={x.id} className="py-1"><p className="text-[12px] font-semibold">{L(x.en,x.ar)}</p>{x.steps.map(y => <button key={y.id} type="button" onClick={() => onStep(y.id)} className="block min-h-[44px] w-full px-2 text-start text-[13px] hover:underline">{L(y.en,y.ar)} {y.state==='done'?'✓':y.state==='check'?'!':''}</button>)}</li>)}</ul>}
       </section>
-
-      <section className="space-y-4 rounded-[20px] border-2 border-brand-700/40 bg-card p-4 shadow-card">
+      <section className="space-y-4 rounded-[20px] border border-line bg-card p-4 shadow-card">
         <div>
-          <p className="text-[12px] font-semibold text-brand-800">{L(`Step ${n} of ${state.steps.length}`, `الخطوة ${n} من ${state.steps.length}`)}</p>
-          <h2 className="font-display text-[20px] font-semibold leading-7">{L(step.en, step.ar)}</h2>
-          <p className="muted mt-0.5 text-[14px] leading-5">{L(step.say, step.sayAr)}</p>
+          <h2 className="font-display text-[22px] font-semibold leading-7">{L(phase.en,phase.ar)}</h2>
+          <details className="mt-1 text-[13px]">
+            <summary className="min-h-[44px] cursor-pointer py-2.5 font-semibold text-brand-800">{L('Learn why','تعلّم لماذا')}</summary>
+            <p className="muted leading-5">{L(...help[phase.id])}</p>
+          </details>
         </div>
-
-        {from.length > 0 && (
-          <div className="rounded-[14px] bg-brand-50 px-3 py-2" data-built-on="true">
-            <p className="text-[12px] font-semibold text-brand-900">{L('Built on', 'مبني على')}</p>
-            {from.map((x) => (
-              <button key={x.id} type="button" onClick={() => onStep(x.id)} className="block min-h-[32px] w-full py-1 text-start text-[13px] leading-5 hover:underline">
-                <span className="font-semibold">{L(x.en, x.ar)}: </span><span dir="auto">{x.out}</span>
-              </button>
-            ))}
-          </div>
-        )}
-
-        {here?.state === 'check' && (
-          <div className="rounded-[14px] border border-amber-300 bg-amber-50 p-3 text-[13px] leading-5 text-amber-900" role="note" data-look-again="true">
-            <p className="font-semibold">{L('Something above changed after you wrote this. Your words were kept.', 'تغيّر شيء في الأعلى بعد أن كتبت هذا. بقي ما كتبته كما هو.')}</p>
-            <div className="mt-2 flex flex-wrap gap-2">
-              <button type="button" className="btn-soft min-h-[40px] px-3 text-[13px]" onClick={() => change((x, mine) => confirmStep(x, step.id, mine), step.id)}><Check size={15} aria-hidden="true" /> {L('It still fits', 'ما زال مناسبًا')}</button>
-              {!['known', 'gap', 'sample', 'idea'].includes(step.id) && (
-                <button type="button" className="btn-ghost min-h-[40px] px-3 text-[13px]" onClick={() => change((x, mine) => redraft(x, step.id, mine))}><RefreshCw size={15} aria-hidden="true" /> {L('Draft it again from the steps above', 'أعد صياغته من الخطوات السابقة')}</button>
-              )}
+        {phase.id === 'question' && guide()}
+        {project && <ProjectSuggestions project={project} proposal={p} papers={papers} stage={phase.id==='question'?'question':phase.id==='background'?'literature':'proposal'}/>}
+        {ordered.map(here => {
+          const Body = BODIES[here.id];
+          const from = builtOn(here.id, p, papers);
+          return <section key={here.id} id={`proposal-${id}-${here.id}`} data-proposal-step={here.id} className="scroll-mt-24 space-y-3 border-t border-line pt-4">
+            <div className="flex items-baseline justify-between gap-2">
+              <h3 className="font-semibold text-[17px] leading-6">{L(here.en,here.ar)}</h3>
+              {here.state==='done' && <span className="text-[12px] text-emerald-700">{L('Reviewed','رُوجعت')}</span>}
             </div>
-          </div>
-        )}
-
-        {project && (n === 1 || step.id === 'document') && <GuideCard kind="proposal" project={project} L={L} proposal={p} covered={[...templateOf(p).sections.map((x) => x.name), 'Timeline', 'Budget', 'References', 'Appendix']} text={step.id === 'document' ? () => fullProposal(p, [], { papers }) : null} onParts={(guideParts) => put({ guideParts })} />}
-        <Body key={step.id} {...props} onStep={onStep} onPanel={onPanel} state={state} />
-        {canAsk(step.id) && <AskStep key={`ask-${step.id}`} id={step.id} {...props} />}
-
-        {next && (
-          <div className="space-y-2 border-t border-line pt-3">
-            {MEMORY_ENABLED && project && <p className="muted text-[12px]">Confirming records eligible research decisions in your project's version history. Do not enter patient identifiers.</p>}
-            {memoryNotice && <p role="alert" className="text-[13px] text-amber-800">{memoryNotice}</p>}
-            {here.left.length > 0 && <p className="text-[13px] leading-5 text-amber-900" data-still-needed="true">{L(`Still needed: ${here.left.map((x) => x.en).join(', ')}.`, `ما زال مطلوبًا: ${here.left.map((x) => x.ar).join('، ')}.`)}</p>}
-            <button type="button" disabled={here.left.length > 0} onClick={() => { change((x, mine) => confirmStep(x, step.id, mine), step.id); onStep(next.id); }}
-              className="btn-primary min-h-[52px] w-full text-[16px]">
-              {L(`Next: ${next.en}`, `التالي: ${next.ar}`)} <ArrowRight size={18} className="flip-rtl" aria-hidden="true" />
-            </button>
-            {here.left.length > 0 && <button type="button" onClick={() => onStep(next.id)} className="btn-ghost min-h-[44px] w-full text-[14px]">{L('Leave it for later', 'اتركه لوقت لاحق')}</button>}
-          </div>
-        )}
+            {here.state === 'check' && <div className="rounded-xl border border-amber-300 bg-amber-50 p-2 text-[13px] leading-5 text-amber-900" data-look-again="true">
+              <p>{L('An earlier decision changed. Your text is preserved; review it before you save this phase.','تغيّر قرار سابق؛ بقي النص كما هو. راجعه قبل حفظ المرحلة.')}</p>
+              {!['known','gap','sample','idea'].includes(here.id) && <button type="button" className="btn-ghost min-h-[44px] text-[13px]" onClick={() => { if(window.confirm(L('Replace this section with a draft from earlier fields?','استبدال هذا القسم بمسودة من الحقول السابقة؟'))) change((x,mine)=>redraft(x,here.id,mine)); }}><RefreshCw size={14}/> {L('Draft again from earlier fields','أعد صياغته من الحقول السابقة')}</button>}
+            </div>}
+            {from.length>0 && <details data-built-on="true" className="text-[12px] muted"><summary className="cursor-pointer min-h-[44px] py-2">{L('Related earlier decisions','القرارات السابقة ذات الصلة')}</summary>{from.map(x=><button key={x.id} type="button" onClick={()=>onStep(x.id)} className="block min-h-[44px] w-full text-start hover:underline"><b>{L(x.en,x.ar)}: </b>{x.out}</button>)}</details>}
+            <Body {...props} onStep={onStep} onPanel={onPanel} state={state} />
+            {canAsk(here.id) && <details className="text-[13px]"><summary className="cursor-pointer min-h-[44px] py-2 font-semibold text-brand-800">{L('Optional drafting help','مساعدة اختيارية في الصياغة')}</summary><AskStep key={`ask-${here.id}`} id={here.id} {...props}/></details>}
+          </section>;
+        })}
+        {phase.id === 'final' && project && guideOf(project,'proposal') && <details className="text-[13px]"><summary className="cursor-pointer min-h-[44px] py-2 font-semibold">{L('Institutional requirements','متطلبات المؤسسة')}</summary>{guide(true)}</details>}
+        <div className="space-y-2 border-t border-line pt-3">
+          {memoryNotice && <p role="alert" className="text-[13px] text-amber-800">{memoryNotice}</p>}
+          {phase.missing.length > 0 && <details data-still-needed="true" className="text-[13px] leading-5 text-amber-900"><summary className="cursor-pointer min-h-[44px] py-2">{L(`${phase.missing.length} required fields to review`, `${phase.missing.length} حقول مطلوبة للمراجعة`)}</summary><ul>{phase.missing.map((x,i)=><li key={i}><button className="min-h-[44px] text-start underline" onClick={()=>onStep(x.step)}>{L(x.en,x.ar)}</button></li>)}</ul></details>}
+          <button type="button" disabled={phase.missing.length>0} onClick={complete} className="btn-primary min-h-[52px] w-full text-[16px]">
+            {next ? L('Save & continue','احفظ وتابع') : L('Save final phase','احفظ المرحلة الأخيرة')} <ArrowRight size={18} className="flip-rtl" aria-hidden="true" />
+          </button>
+          {phase.missing.length>0 && next && <button type="button" className="btn-ghost min-h-[44px] w-full text-[13px]" onClick={()=>onStep(next.steps[0].id)}>{L('Continue as draft (not approved)','تابع كمسودة (غير معتمدة)')}</button>}
+        </div>
       </section>
     </div>
   );
@@ -287,7 +276,7 @@ function Idea({ p, f, papers, set, put, change, L }) {
   const sources = useMemo(() => claimSources(p, papers), [p.litRefs, papers]); // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <>
-      <Field label={L('What do you want to find out?', 'ماذا تريد أن تعرف؟')}><Text value={f.idea} onChange={(idea) => set({ idea })} placeholder={L('Many of our children with diarrhoea are not given zinc. I want to know if it helps them.', 'كثير من أطفالنا المصابين بالإسهال لا يُعطون الزنك. أريد أن أعرف هل يفيدهم.')} /></Field>
+      <Field label={L('Idea or problem (optional if a question is written)', 'الفكرة أو المشكلة (اختياري إن كُتب السؤال)')}><Text value={f.idea} onChange={(idea) => set({ idea })} placeholder={L('Optional: describe the problem in your own words.', 'اختياري: صف المشكلة بكلماتك.')} /></Field>
       <Field label={L('Why does it matter here?', 'لماذا يهم هنا؟')} hint={L('The size of the problem, with its source. This opens your background.', 'حجم المشكلة مع مصدره. يفتتح هذا خلفية المقترح.')}><Text value={f.why} onChange={(why) => set({ why })} /></Field>
       <ClaimCheck bare id={`${p.id}:why`} text={f.why || ''} sources={sources} kept={p.claims} onKept={(claims) => change((x, mine) => settle({ ...x, claims: mergeKept(x.claims, claims) }, mine))} onText={(why) => set({ why })} L={L} />
       <div>
@@ -305,16 +294,25 @@ function Question({ p, f, set, L, project }) {
   const mine = (Array.isArray(sessions) ? sessions : []).filter((x) => x && project && x.projectId === project.id).slice(0, 2);
   const stale = staleWords(p);
   const part = (k, label, ph) => <Field label={label}><Line value={f[k]} onChange={(x) => set({ [k]: x })} placeholder={ph} /></Field>;
+  const framework = questionFramework(f,p);
+  const kinds = [
+    ['descriptive','Descriptive / prevalence','وصفي / انتشار'], ['exposure','Exposure / association (PECO)','التعرض / الارتباط'], ['intervention','Intervention (PICO)','التدخل'], ['diagnostic','Diagnostic accuracy','دقة التشخيص'], ['qualitative','Qualitative / experiences','نوعي / تجارب'], ['review','Review (PICO / PECO / PCC)','مراجعة'],
+  ];
+  const showExposure = f.I || f.C || !['descriptive','qualitative'].includes(framework);
   return (
     <>
-      <div className="grid gap-3 sm:grid-cols-2">
-        {part('P', L('Who is it about?', 'من الفئة؟'), L('Children under five with acute diarrhoea', 'أطفال دون الخامسة مصابون بإسهال حاد'))}
-        {part('O', L('What will you measure?', 'ماذا ستقيس؟'), L('Duration of diarrhoea', 'مدة الإسهال'))}
-        {part('I', L('What is given, or what are they exposed to?', 'ما العلاج أو التعرض؟'), L('Zinc (leave empty if none)', 'الزنك (اتركه فارغًا إن لم يوجد)'))}
-        {part('C', L('Compared with what?', 'بالمقارنة مع ماذا؟'), L('No zinc (leave empty if none)', 'بدون زنك (اتركه فارغًا إن لم يوجد)'))}
-      </div>
-      <Field label={L('Your question', 'سؤالك')} hint={L('It is written from the parts above until you accept it. After that it changes only when you say so.', 'يُكتب من الأجزاء أعلاه. عدّله كما تشاء.')}><Text rows={3} value={f.question} onChange={(question) => set({ question })} /></Field>
+      <Field label={L('Your research question','سؤال بحثك')}><Text rows={3} value={f.question} onChange={(question) => set({ question })} placeholder={L('What do you want to find out about the population or outcome?','ماذا تريد أن تعرف عن الفئة أو النتيجة؟')} /></Field>
       <Field label={L('Working title', 'العنوان المبدئي')}><Text rows={2} value={f.title} onChange={(title) => set({ title })} placeholder={titleFrom(f)} /></Field>
+      <div className="rounded-xl border border-line p-3 space-y-2">
+        <Field label={L('Question framework','إطار السؤال')} hint={L('Suggested from your wording. Choose another when appropriate.','مقترح من صياغتك. اختر غيره عند الحاجة.')}><select className="input w-full" value={framework} onChange={e=>set({questionKind:e.target.value})}>{kinds.map(([k,en,ar])=><option key={k} value={k}>{L(en,ar)}</option>)}</select></Field>
+        <div className="grid gap-3 sm:grid-cols-2">
+          {part('P', L(framework==='review'?'Population or sources':'Population', 'الفئة'), L('Who or what is the question about?', 'من أو ما موضوع السؤال؟'))}
+          {part('O', L(framework==='qualitative'?'Experience / phenomenon':'Outcome or measure', 'النتيجة أو ما يُقاس'), L('What will you measure or understand?', 'ماذا ستقيس أو تفهم؟'))}
+          {part('setting',L('Setting and time (if known)','المكان والوقت (إن عُرفا)'),L('Study site and period','الموقع وفترة الدراسة'))}
+          {showExposure && part('I', L(framework==='diagnostic'?'Index test':framework==='review'?'Intervention, exposure or concept':framework==='exposure'?'Exposure':'Intervention','التدخل أو التعرض'), L('Optional if not applicable','اختياري إن لم ينطبق'))}
+          {showExposure && part('C', L(framework==='diagnostic'?'Reference standard':'Comparator (if relevant)','المقارنة (إن انطبقت)'), L('Optional if not applicable','اختياري إن لم ينطبق'))}
+        </div>
+      </div>
       {(stale.question || stale.title) && (
         <div className="space-y-2 rounded-[14px] border border-amber-300 bg-amber-50 p-3 text-[13px] leading-5 text-amber-900 dark:bg-amber-900/20 dark:text-amber-100" data-stale="true">
           <p className="font-semibold">{L('You changed a part above. Your words were kept. From the parts they would read:', 'غيّرت جزءًا أعلاه. بقيت كلماتك كما هي. من الأجزاء ستكون:')}</p>
@@ -325,7 +323,6 @@ function Question({ p, f, set, L, project }) {
       {mine.map((x) => (
         <details key={x.id} className="rounded-[14px] bg-surface-wash p-3"><summary className="cursor-pointer text-[13px] font-semibold">{L(`What your research council said, ${x.date}`, `ما قاله مجلس البحث، ${x.date}`)}</summary><p className="mt-2 whitespace-pre-line text-[13px] leading-5" dir="auto">{String(x.synthesis || '').replace(/\*\*/g, '')}</p></details>
       ))}
-      <Link to={`/council?q=${encodeURIComponent(f.question || f.idea || p.title || '')}`} className="inline-flex min-h-[40px] items-center text-[13px] font-semibold text-brand-800 underline">{L('Not sure yet? Ask the research council', 'لست متأكدًا؟ اسأل مجلس البحث')}</Link>
     </>
   );
 }
@@ -342,7 +339,7 @@ function Known({ p, f, papers, set, change, L, project }) {
   useDetailedWorking(busy==='write'||busy==='claims');
   const request=useRef(0);
   const [account]=useStore('account',null);
-  useEffect(()=>{request.current+=1;setFound(null);setWide(null);setShown(20);setWideShown(20);setError('');setBusy('');setWriteProgress(null);return()=>{request.current+=1;};},[p.id,f.search,account?.uid]);
+  useEffect(()=>{request.current+=1;setFound(getEvidenceSearch(account?.uid,project?.id,f.search));setWide(null);setShown(20);setWideShown(20);setError('');setBusy('');setWriteProgress(null);return()=>{request.current+=1;};},[p.id,f.search,account?.uid,project?.id]);
   const live = usePipelineLive(`proposal:${p.id}`);
   const sources = useMemo(() => claimSources(p, papers), [p.litRefs, papers]);
   const keepClaims = (claims) => change((q, mine) => settle({ ...q, claims: mergeKept(q.claims, claims) }, mine));
@@ -357,17 +354,17 @@ function Known({ p, f, papers, set, change, L, project }) {
     if(!prior){if(kind==='wide'){setWide(null);setWideShown(20);}else{setFound(null);setWide(null);setShown(20);setWideShown(20);}}
     try{
       const session=await nextProposalSearch(prior||startProposalSearch(query),{pubmed:searchPubMedPage,epmc:searchEuropePmcPage});
-      if(here()){(kind==='wide'?setWide:setFound)(session);if(prior)(kind==='wide'?setWideShown:setShown)(v=>v+20);}
+      if(here()){keepEvidenceSearch(owner,project?.id,session);(kind==='wide'?setWide:setFound)(session);if(prior)(kind==='wide'?setWideShown:setShown)(v=>v+20);}
     }catch(e){if(here())setError(searchError(e,L('The database','قاعدة البيانات'),'',arabic));}
     finally{if(here())setBusy('');}
   };
   const run=()=>search('exact');
   const keep = (x) => {
-    const old = (getStore('library', []) || []).find((y) => y && sameProposalPaper(y,x));
-    if (!old) saveToLibrary(x, project?.id || null);
-    const paper = old || x;
-    // A paper already filed in another project stays there, and is counted here too.
-    change((q, mine) => settle(mine.some((y) => y.id === paper.id) ? q : { ...q, chain: { ...q.chain, papers: [...new Set([...(q.chain.papers || []), paper.id])] } }, mine));
+    if (mineHas(x)) return;
+    const saved = savePaperForProject(x, project?.id || null, getStore('library',[])||[]);
+    if(saved.inserted) setStore('library',saved.library);
+    const paper=saved.paper;
+    change((q, mine) => settle(mine.some(y=>y.id===paper.id) ? q : {...q,chain:{...q.chain,papers:[...new Set([...(q.chain.papers||[]),paper.id])]}}, [...mine, paper].filter((y,i,a)=>a.findIndex(k=>k.id===y.id)===i)));
   };
   const drop = (x) => {
     if (project && x.projectId === project.id) setStore('library', (getStore('library', []) || []).map((y) => (y?.id === x.id ? { ...y, projectId: null } : y)));
@@ -701,12 +698,14 @@ function Document({ p, papers, put, change, L, onStep, onPanel, project }) {
   const thin = t.sections.filter((x) => PROSE.includes(x.id) && wordCount(p.sections?.[x.id]) < x.words / 2);
   const base = fileName(p.title);
   const act = async (name, fn) => { setBusy(name); setError(''); setNote(''); try { setNote(await fn() || ''); } catch (e) { setError(e.message); } setBusy(''); };
-  const word = (name, md, title, file) => act(name, () => saveToDevice(markdownToDocx(md, title, { look: guideOf(project, 'proposal')?.look || null }), `${file}.docx`));
+  const versionOf = md => {let h=5381;for(let i=0;i<md.length;i+=1)h=((h*33)^md.charCodeAt(i))>>>0;return h.toString(36);};
+  const exportOpts = md => ({projectId:p.projectId||null,artifact:'proposal',version:versionOf(md),retain:true});
+  const word = (name, md, title, file) => act(name, () => exportDocument(`${file}.docx`,()=>markdownToDocx(md,title,{look:guideOf(project,'proposal')?.look||null}),exportOpts(md)));
   const aims = aimsPage(p);
   const consents = isReview(p) ? [] : participantsOf(p.chain.f);
   const docs = [
     ['word', L('Full proposal', 'المقترح الكامل'), L('Word, to edit and send', 'Word، للتعديل والإرسال'), FileText, () => word('word', text, p.title || 'Research proposal', base)],
-    ['pdf', L('Full proposal', 'المقترح الكامل'), L('PDF, to read and print', 'PDF، للقراءة والطباعة'), FileDown, () => act('pdf', async () => { const { markdownPdf } = await import('../lib/docPdf.js'); return saveToDevice(await markdownPdf(text), `${base}.pdf`); })],
+    ['pdf', L('Full proposal', 'المقترح الكامل'), L('PDF, to read and print', 'PDF، للقراءة والطباعة'), FileDown, () => act('pdf', () => exportDocument(`${base}.pdf`,async()=>{const {markdownPdf}=await import('../lib/docPdf.js');return markdownPdf(text);},exportOpts(text)))],
     ['aims', L('One-page aims', 'صفحة الأهداف'), L('Word, for a quick reader', 'Word، لقارئ مستعجل'), ListChecks, () => word('aims', aimsText(aims.parts, aims.aims, aims.title).split('\n\n').map((x, i) => (i ? x : `# ${x}`)).join('\n\n'), 'Specific aims', `${base}-aims`)],
     ...(isReview(p) ? [] : [
       ['consent', consents.length > 1 ? L('Consent forms', 'نماذج الموافقة') : L('Consent form', 'نموذج الموافقة'), consents.length > 1 ? L(`Word: ${consents.map((x) => formName(x, p.chain.f).replace(/^(Consent|Permission) form for (the |a )?/, '')).join(', ')}`, `Word: ${consents.map((x) => formName(x, p.chain.f, true)).join('، ')}`) : L('Word, for the ethics committee', 'Word، للجنة الأخلاقيات'), FileText, () => word('consent', consentForm(doc), 'Consent form', `${base}-consent`)],
@@ -720,7 +719,7 @@ function Document({ p, papers, put, change, L, onStep, onPanel, project }) {
     // The draft is read against its papers before it can be used.
     const whole = readSection(plainHeads(out), f);
     const clean = withoutAbsenceCitations(whole.text, sources).text;
-    setDraft({ id: x.id, name: x.name, text: clean, missing: whole.missing });
+    setDraft({ id: x.id, name: x.name, text: clean, missing: whole.missing, base: p.sections?.[x.id] || '' });
     const claims = await checkClaims({ liveId: `proposal:${p.id}`, text: clean, sources, kept: p.claims, onPartial: keepClaims }).catch(() => null);
     if (claims) keepClaims(claims);
   });
@@ -732,6 +731,7 @@ function Document({ p, papers, put, change, L, onStep, onPanel, project }) {
           <ul>{points.map((x) => <li key={x.en}><button type="button" onClick={() => (x.step === 'document' ? box.current?.scrollIntoView?.({ block: 'center', behavior: 'smooth' }) : onStep(x.step))} className="flex min-h-[40px] w-full items-center gap-2 text-start text-[13px] leading-5 underline-offset-2 hover:underline"><span className="min-w-0 flex-1">{L(x.en, x.ar)}</span><ArrowRight size={14} className="flip-rtl shrink-0" aria-hidden="true" /></button></li>)}</ul>
         </div>
       ) : <p className="flex items-center gap-2 rounded-[14px] bg-emerald-50 p-3 text-[14px] font-semibold text-emerald-900"><Check size={16} aria-hidden="true" /> {L('Every section is filled in.', 'كل الأقسام مكتملة.')}</p>}
+      {p.importCitationPending && <details className="rounded-xl border border-line p-2 text-[13px]"><summary className="cursor-pointer min-h-[44px] py-2 font-semibold">{L('Imported reference numbering','ترقيم المراجع المستوردة')}</summary><p>{L('The original reference list is retained. Check each citation against it in the editor. The app will not renumber imported citations using unrelated saved papers.','حُفظت قائمة المراجع الأصلية. تحقّق من كل استشهاد في المحرر. لن يعيد التطبيق ترقيم المراجع المستوردة باستخدام أوراق غير مطابقة.')}</p><button className="btn-soft min-h-[44px] mt-2" type="button" onClick={()=>{if(window.confirm(L('I have manually reviewed the numbering and reference list; this is not automatic verification.','راجعت الترقيم وقائمة المراجع يدوياً؛ هذا ليس تحققاً آلياً.')))put({importCitationPending:false,importCitationReviewedAt:Date.now()});}}>{L('I reviewed citation numbering manually','راجعت ترقيم المراجع يدوياً')}</button></details>}
 
       <div ref={box} className="grid scroll-mt-24 gap-3 sm:grid-cols-2">
         <Field label={L('What the cover calls it', 'ما يسميه الغلاف')}>
@@ -744,16 +744,17 @@ function Document({ p, papers, put, change, L, onStep, onPanel, project }) {
       </div>
 
       {thin.length > 0 && (
-        <div className="space-y-2">
-          <p className="text-[13px] font-semibold">{L('Short sections', 'أقسام قصيرة')}</p>
+        <details className="space-y-2">
+          <summary className="min-h-[44px] cursor-pointer py-2 text-[13px] font-semibold">{L(`Optional suggestions (${thin.length})`, `اقتراحات اختيارية (${thin.length})`)}</summary>
+          <p className="muted text-[12px]">{L('These sections are below the template’s suggested length. A short section may still be complete; expand only if it needs content or your guideline requires it.','هذه الأقسام أقصر من الطول المقترح. قد يكون القسم القصير مكتملاً؛ وسّعه فقط إذا احتاج إلى محتوى أو طلب الدليل ذلك.')}</p>
           {thin.map((x) => (
             <div key={x.id} className="flex items-center gap-2 rounded-[14px] bg-surface-wash px-3 py-1.5">
               <span className="min-w-0 flex-1 text-[14px]">{x.name} <span className="muted text-[12px]">{L(`${wordCount(p.sections?.[x.id])} of about ${x.words} words`, `${wordCount(p.sections?.[x.id])} من نحو ${x.words} كلمة`)}</span></span>
-              <button type="button" className="btn-soft min-h-[40px] shrink-0 px-3 text-[13px]" disabled={!ready || Boolean(busy)} onClick={() => expand(x)}>{busy === `sec-${x.id}` ? <Loader2 size={15} className="animate-spin" aria-hidden="true" /> : <Sparkles size={15} aria-hidden="true" />} {L('Write it out', 'اكتبه كاملًا')}</button>
+              <button type="button" className="btn-soft min-h-[40px] shrink-0 px-3 text-[13px]" disabled={!ready || Boolean(busy)} onClick={() => expand(x)}>{busy === `sec-${x.id}` ? <Loader2 size={15} className="animate-spin" aria-hidden="true" /> : <Sparkles size={15} aria-hidden="true" />} {L('Suggest expansion', 'اقترح التوسيع')}</button>
             </div>
           ))}
           {!ready && <p className="muted text-[12px]">{L('Writing out needs the AI, which is off for you now. You can write them yourself in All sections.', 'تحتاج الكتابة الكاملة إلى الذكاء الاصطناعي، وهو متوقف لديك الآن. يمكنك كتابتها في «كل الأقسام».')}</p>}
-        </div>
+        </details>
       )}
       {busy.startsWith('sec-') && <Waiting live={live} what={L(`Writing “${t.sections.find((x) => `sec-${x.id}` === busy)?.name || ''}”, then checking each cited paper against its sentence.`, 'أكتب القسم، ثم أتحقق من كل ورقة مذكورة فيه.')} usual={L('This can take a minute or two.', 'قد يستغرق دقيقة أو دقيقتين.')} L={L} />}
       {draft && (
@@ -762,7 +763,7 @@ function Document({ p, papers, put, change, L, onStep, onPanel, project }) {
           {draft.missing?.length > 0 && <Missing items={draft.missing} L={L} />}
           <p className="max-h-72 overflow-y-auto whitespace-pre-line text-[14px] leading-6" dir="auto">{draft.text}</p>
           <ClaimCheck id={`${p.id}:draft`} text={draft.text} sources={sources} kept={p.claims} onKept={keepClaims} onText={(x) => setDraft({ ...draft, text: x })} L={L} />
-          <div className="flex gap-2"><button type="button" className="btn-soft min-h-[40px] px-3 text-[13px]" onClick={() => { change((x, mine) => settle({ ...x, sections: { ...x.sections, [draft.id]: draft.text } }, mine)); setDraft(null); }}>{L('Use it', 'استخدمها')}</button><button type="button" className="btn-ghost min-h-[40px] px-3 text-[13px]" onClick={() => setDraft(null)}>{L('Leave it', 'اتركها')}</button></div>
+          <div className="flex gap-2"><button type="button" className="btn-soft min-h-[40px] px-3 text-[13px]" onClick={() => { const latest = (getStore('proposals',[])||[]).find(x=>x?.id===p.id); if ((latest?.sections?.[draft.id]||'') !== draft.base) { setError(L('The section changed while this suggestion was pending. Review it again; no text was replaced.','تغيّر القسم أثناء انتظار الاقتراح؛ راجعه مجدداً. لم يُستبدل النص.')); return; } change((x, mine) => settle({ ...x, sections: { ...x.sections, [draft.id]: draft.text } }, mine)); setDraft(null); }}>{L('Use it', 'استخدمها')}</button><button type="button" className="btn-ghost min-h-[40px] px-3 text-[13px]" onClick={() => setDraft(null)}>{L('Leave it', 'اتركها')}</button></div>
         </div>
       )}
       {own.filter((id) => CITING.includes(id) && claimFlags(p.sections[id], sources, p.claims).length).map((id) => (
@@ -783,21 +784,22 @@ function Document({ p, papers, put, change, L, onStep, onPanel, project }) {
             <li key={id}><button type="button" disabled={Boolean(busy)} onClick={go} className="flex min-h-[54px] w-full items-center gap-3 px-3 py-1.5 text-start hover:bg-surface-wash disabled:opacity-60">
               {busy === id ? <Loader2 size={18} className="shrink-0 animate-spin" aria-hidden="true" /> : <Icon size={18} className="shrink-0 text-brand-800" aria-hidden="true" />}
               <span className="min-w-0 flex-1"><span className="block text-[14px] font-semibold leading-5">{name}</span><span className="muted block text-[12px] leading-4">{say}</span></span>
-              <span className="shrink-0 text-[13px] font-semibold text-brand-800">{L('Save', 'احفظ')}</span>
+              <span className="shrink-0 text-[13px] font-semibold text-brand-800">{L('Download', 'تنزيل')}</span>
             </button></li>
           ))}
         </ul>
+        <DownloadActivity projectId={p.projectId||null} L={L} compact/>
         {note && <p className="mt-1 text-[13px] font-semibold text-emerald-800">{note}</p>}
         <ErrorNote error={error} />
       </div>
 
-      <DocView text={text} label={L('Read the proposal', 'اقرأ المقترح')} />
+      <ProposalDocumentEditor proposal={p} project={project} papers={papers} change={change} L={L} />
 
       <div className="space-y-2 border-t border-line pt-3">
         <p className="text-[13px] font-semibold">{L('What comes next', 'ما التالي')}</p>
-        <Link to="/comments" className="btn-primary min-h-[52px] w-full text-[15px]">{L('Send it to my supervisor', 'أرسله إلى مشرفي')} <ArrowRight size={18} className="flip-rtl" aria-hidden="true" /></Link>
-        <button type="button" className="btn-soft min-h-[48px] w-full text-[14px]" onClick={() => navigate(isReview(p) ? '/studies?at=gather' : '/questionnaire')}>{isReview(p) ? L('Approved? Gather the studies', 'اعتُمد؟ اجمع الدراسات') : L('Approved? Make the questionnaire from it', 'اعتُمد؟ ابنِ نموذج البيانات منه')}</button>
-        <button type="button" className="btn-ghost min-h-[44px] w-full text-[14px]" disabled={!ready} onClick={onPanel}><Gavel size={16} aria-hidden="true" /> {L('Practise with the examiner panel', 'تدرّب مع لجنة المناقشة')}</button>
+        <Link to={projectToolUrl('/comments',p.projectId)} className="btn-soft min-h-[48px] w-full text-[14px]">{L('Share for supervisor review', 'شارك لمراجعة المشرف')} <ArrowRight size={18} className="flip-rtl" aria-hidden="true" /></Link>
+        <button type="button" className="btn-soft min-h-[48px] w-full text-[14px]" disabled={!project} onClick={() => navigate(projectToolUrl(isReview(p) ? '/studies?at=gather' : '/questionnaire',p.projectId))}>{isReview(p) ? L('Approved? Gather the studies', 'اعتُمد؟ اجمع الدراسات') : L('Approved? Make the questionnaire from it', 'اعتُمد؟ ابنِ نموذج البيانات منه')}</button>
+        <button type="button" className="btn-ghost min-h-[44px] w-full text-[14px]" disabled={!ready} onClick={onPanel}><Gavel size={16} aria-hidden="true" /> {L('Request a proposal critique', 'اطلب مراجعة للمقترح')}</button>
         {!project && <p className="muted text-[12px]">{L('This proposal is in no project yet. Choose one under All sections to carry it on.', 'هذا المقترح ليس في مشروع بعد. اختر مشروعًا من «كل الأقسام» لتكمله.')}</p>}
       </div>
     </>

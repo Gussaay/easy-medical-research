@@ -8,3 +8,7 @@ firestore-debug.log
 agent-functions/node_modules/
 agent-functions/data/
 out/
+
+# Local emulator logs (not release artifacts)
+firebase-debug.log
+firebase-debug.*.log

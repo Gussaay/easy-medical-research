@@ -1,6 +1,6 @@
 import { Suspense, lazy, useEffect, useRef, useState } from 'react';
 import { Link, Navigate, useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { ArrowDown, ArrowRight, BookMarked, Check, ChevronRight, Database, EllipsisVertical, HelpCircle, Loader2, RotateCcw, Settings2, SkipForward } from 'lucide-react';
+import { ArrowDown, ArrowRight, BookMarked, Check, ChevronRight, Database, EllipsisVertical, Loader2, RotateCcw, Settings2, SkipForward } from 'lucide-react';
 import { Page, Sheet } from '../components/ui.jsx';
 import { startAnalysis, useAnalysis } from '../lib/analysisrunner.js';
 import { enhanceProgress, overallProgress, progressRecord, sameProgress, stageProgress } from '../lib/enhance.js';
@@ -32,6 +32,7 @@ import UsageMeter from '../components/UsageMeter.jsx';
 import { suggestedStart } from '../lib/manuscript.js';
 import { CHECK_PAGES, ManuscriptReview, ManuscriptUpload, StepFromPaper, needsUpload } from '../components/ManuscriptStart.jsx';
 import { shortTitle } from '../lib/shorttitle.js';
+import { milestoneFor } from '../lib/projectMilestones.js';
 import { SignInNudge, SyncNote } from '../components/SyncStatus.jsx';
 
 const Verify = lazy(() => import('./Verify.jsx'));
@@ -179,8 +180,7 @@ export default function Project() {
   const stageSteps = route.map((s, i) => ({ s, i })).filter(({ s }) => s.stage === shown?.id);
   const onStepPage = Boolean(step) && step.stage === shown?.id;
   // A stage page counts its own steps, like the list under the card: "step 1 of 2", never "1 of 13".
-  const stepAt = stageSteps.findIndex(({ s }) => s.id === step?.id) + 1;
-  const recommended = route[nowAt];
+    const recommended = route[nowAt];
   const nextStage = named(stageById(recommended?.stage));
   const stageAhead = Boolean(recommended) && shown && pages.findIndex((x) => x.id === recommended.stage) < pageAt;
   const stageDone = Boolean(shown) && !onStepPage && !stageAhead && stageSteps.every(({ s }) => state.log.some((l) => l.step === s.id));
@@ -237,7 +237,7 @@ export default function Project() {
   );
 
   // The idea, the question and the proposal are one chain of steps, each filled in from the one before it.
-  const stepsHere = path.id === 'develop' && study !== 'case' && ['question', 'known', 'proposal'].includes(step?.id);
+  const stepsHere = onStepPage && path.id === 'develop' && study !== 'case' && ['question', 'known', 'proposal'].includes(step?.id);
 
   // Checking the references can't be skipped: the step counts as done once
   // every reference has been checked (a report with no index record is fine).
@@ -298,13 +298,13 @@ export default function Project() {
     .filter(t => !(stepsHere && ['/proposal', '/literature', '/library'].includes(t.to)))
     .filter(t => !t.when || t.when.test(aboutStudy))) : [];
   const showsProposalPath = stepsHere || (stageDone && path.id === 'develop' && study !== 'case' && ['question', 'literature', 'proposal'].includes(shown?.id));
-  const hiddenTools = [...stepTools.map(t => t.to), ...(showsProposalPath ? ['/proposal'] : [])];
+  const hiddenTools = [...(stepsHere ? [] : stepTools.slice(0,1)).map(t => t.to), ...(showsProposalPath ? ['/proposal'] : [])];
   const stageList = (
     <details className="group rounded-[14px] bg-surface-wash px-3 py-2">
       <summary className="flex min-h-[36px] cursor-pointer list-none items-center gap-2 text-[13px] font-semibold">
         <ChevronRight size={15} className="shrink-0 transition-transform group-open:rotate-90 rtl:rotate-180 rtl:group-open:rotate-90" aria-hidden="true" />
         <span className="min-w-0 flex-1">
-          {L(`Stage ${shown?.n}: ${shown?.en} · ${stageSteps.length} ${stageSteps.length === 1 ? 'step' : 'steps'}`, `المرحلة ${shown?.n}: ${shown?.ar} · ${stageSteps.length} خطوات`)}
+          {L('View detailed checklist', 'عرض قائمة التحقق التفصيلية')}
         </span>
       </summary>
       <ol className="mt-1 space-y-1.5 pb-1">
@@ -321,23 +321,13 @@ export default function Project() {
               {log && !log.auto && <span className="muted shrink-0 text-[12px]">{log.kind === 'done' ? L('Done', 'تم') : L('Skipped', 'تخطيت')}</span>}
               {log?.auto && (
                 <button type="button" className="btn-ghost min-h-[36px] shrink-0 px-2 text-[12px]" onClick={() => updateProject(id, { guide: reopenStep(project.guide, s.id) })}
-                  aria-label={L(`Not done yet: ${s.en}`, `لم يتم بعد: ${s.ar}`)}>{L('Not done yet', 'لم يتم بعد')}</button>
+                  aria-label={L(`Reopen: ${s.en}`, `أعد فتح: ${s.ar}`)}>{L('Reopen', 'أعد الفتح')}</button>
               )}
               {i === nowAt && <span className="mod-ink shrink-0 text-[12px] font-semibold">{L('Now', 'الآن')}</span>}
             </li>
           );
         })}
       </ol>
-      {pageAt === 0 && start && (
-        <div className="border-t border-line pt-2 text-[12px] leading-5">
-          <span className="muted">{L(`Route: ${start.en.toLowerCase()}, ${route.length} steps.`, `المسار: ${start.ar}، ${route.length} خطوات.`)} </span>
-          {path.starts.filter((s) => s.id !== start.id && !s.hidden && (s.id !== DATA_START[path.id] || project.dataId)).map((s) => (
-            <button key={s.id} type="button" onClick={() => choose(s.id)} className="mod-ink me-2 font-semibold underline">
-              {L(`Switch to: ${s.en}`, `بدّل إلى: ${s.ar}`)}
-            </button>
-          ))}
-        </div>
-      )}
     </details>
   );
 
@@ -376,43 +366,12 @@ export default function Project() {
           )}
 
           {onStage && shown && !onCheck && pageNow !== 'finish' && (
-            <nav className="rounded-[16px] border border-line bg-card p-3 space-y-2" aria-label={L('Project workflow', 'مسار المشروع')} data-project-workflow>
-              <div className="flex items-center gap-2">
-                <Link to={`/project/${id}`} className="btn-ghost shrink-0 min-h-[44px] px-2 text-[13px] font-semibold">{L('Overview', 'نظرة عامة')}</Link>
-                <label className="sr-only" htmlFor="workflow-stage">{L('Go to a stage', 'انتقل إلى مرحلة')}</label>
-                <select id="workflow-stage" value={shown.id} onChange={e => pick(e.target.value)} className="input min-w-0 flex-1 min-h-[44px] text-[14px]">
-                  {seen.map(s => <option key={s.id} value={s.id}>{s.n}. {L(s.en,s.ar)}{s.id === nextStage?.id ? L(' · Next',' · التالي') : ''}</option>)}
-                </select>
-              </div>
-              {nextStage && nextStage.id !== shown.id && <button type="button" onClick={() => setParams({stage:nextStage.id})} className="btn-soft min-h-[44px] w-full text-[13px]" data-resume-workflow>{L(`Resume next step: ${recommended.en}`, `تابع الخطوة التالية: ${recommended.ar}`)} <ArrowRight size={16} className="flip-rtl" aria-hidden="true" /></button>}
+            <nav className="flex flex-wrap items-center gap-x-3 gap-y-1 px-1 text-[13px]" aria-label={L('Project workflow','مسار المشروع')} data-project-workflow>
+              <Link to={`/project/${id}`} className="inline-flex min-h-[44px] items-center gap-1 font-semibold mod-ink">{L('Overview','نظرة عامة')} <ChevronRight size={14} className="flip-rtl" aria-hidden="true"/></Link>
+              <span className="min-w-0 flex-1 muted" data-milestone-label>{L(milestoneFor(shown.id)?.en || shown.en,milestoneFor(shown.id)?.ar || shown.ar)}{shown.id !== 'data' && shown.id !== 'write' && shown.id !== 'publish' ? ` · ${L(shown.en,shown.ar)}` : ''}</span>
+              {nextStage && nextStage.id !== shown.id && <button type="button" onClick={()=>setParams({stage:nextStage.id})} className="min-h-[44px] text-start mod-ink font-semibold underline" data-resume-workflow>{L('Go to current work','انتقل إلى العمل الحالي')}</button>}
+              {shownStage?.state === 'done' && <span className="inline-flex items-center gap-1 text-emerald-700 dark:text-emerald-300"><Check size={15} aria-hidden="true"/>{L('Completed','مكتمل')}</span>}
             </nav>
-          )}
-
-          {onStage && shown && !enhancing && (
-            // The stage's own page: where it stands, and its work.
-            <section className="flex items-center gap-3 px-1">
-              <span className="mod-solid grid h-9 w-9 shrink-0 place-items-center rounded-full text-[15px] font-bold">{shown.n}</span>
-              <span className="min-w-0 flex-1">
-                <span className="block text-[17px] font-bold leading-6">{L(shown.en, shown.ar)}</span>
-                <span className="muted block text-[13px] leading-5">
-                  {shownStage?.pct == null ? L(shown.say, shown.sayAr) : L(`${shownStage.pct}% done`, `أُنجز ${shownStage.pct}%`)}
-                </span>
-              </span>
-            </section>
-          )}
-
-          {onStage && shown?.chapter && !enhancing && (
-            <Link to={`/book?chapter=${shown.chapter}`} className="ux-carry" data-stage-learning={shown.id}>
-              <span className="ux-row-icon"><BookMarked size={20} aria-hidden="true"/></span>
-              <span className="min-w-0 flex-1"><span className="ux-row-title">{L('Learn this concept in the guide','تعلّم المفهوم في الدليل')}</span><span className="ux-row-sub">{L(`Easy Paediatric Research Guide · Chapter ${shown.chapter}`, `دليل أبحاث الأطفال · الفصل ${shown.chapter}`)}</span></span>
-              <ChevronRight size={18} className="ux-row-chevron flip-rtl" aria-hidden="true"/>
-            </Link>
-          )}
-
-          {onStage && shown && !onCheck && pageNow !== 'finish' && ['question','literature','proposal','write','publish'].includes(shown.id) && (
-            <Suspense fallback={<p role="status" className="muted text-[13px]">Loading quality checks…</p>}>
-              <ResearchQuality key={id + ':' + shown.id} project={project} stage={shown.id} />
-            </Suspense>
           )}
 
           {/* The data step, on relevant stage pages of a paper project, until the data is linked or
@@ -440,11 +399,11 @@ export default function Project() {
               {step && onStepPage ? (
                 <>
                   <p className="mod-ink text-[12px] font-semibold uppercase tracking-wide">
-                    {index === nowAt ? L(`Now · step ${stepAt} of ${stageSteps.length}`, `الآن · الخطوة ${stepAt} من ${stageSteps.length}`) : L(`Step ${stepAt} of ${stageSteps.length}`, `الخطوة ${stepAt} من ${stageSteps.length}`)}
+                    {index === nowAt ? L('Current work','العمل الحالي') : L('Work area','مساحة العمل')}
                   </p>
                   <h2 className="mt-0.5 text-[18px] font-bold leading-7">{L(step.en, step.ar)}</h2>
                   {saidBy[step.id] && <p className="mod-ink mt-0.5 text-[14px] font-semibold leading-6 [overflow-wrap:anywhere]" dir="auto">{L(saidBy[step.id].en, saidBy[step.id].ar)}</p>}
-                  <p className="mt-1 text-[15px] leading-6">{L(step.say, step.sayAr)}</p>
+                  {!stepsHere && <p className="mt-1 text-[14px] leading-6">{L(step.say, step.sayAr)}</p>}
                   {stepsHere && <ProposalPath project={project} step={step.id} library={library} L={L} onOpen={open} />}
                   {!stepPanel && <StepFromPaper project={project} stepId={step.id} L={L} />}
                   {step.mustVerify && (
@@ -488,13 +447,13 @@ export default function Project() {
                         {L(`Open ${PANEL_NAME[stepPanel]?.[0] || 'the tools'}`, `افتح ${PANEL_NAME[stepPanel]?.[1] || 'الأدوات'}`)} <ArrowDown size={16} aria-hidden="true" />
                       </button>
                     )}
-                    {stepTools.map((t, k) => (
+                    {(stepsHere ? [] : stepTools.slice(0,1)).map((t, k) => (
                       <button key={t.to + t.en} onClick={() => open(t.to)} className={`${k || stepPanel || stepsHere ? 'btn-soft' : 'mod-solid rounded-full'} inline-flex min-h-[44px] items-center gap-2 px-4 text-[14px] font-semibold`}>
                         {L(`Open ${t.en}`, `افتح ${t.ar}`)} <ArrowRight size={16} className="flip-rtl" aria-hidden="true" />
                       </button>
                     ))}
                   </div>
-                  <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-line pt-3">
+                  {!stepsHere && <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-line pt-3">
                     <button onClick={() => answer('done')} disabled={mustCheck} className="mod-soft inline-flex min-h-[44px] flex-1 items-center justify-center gap-2 rounded-full px-4 text-[14px] font-semibold disabled:opacity-40">
                       <Check size={18} aria-hidden="true" /> {index + 1 < route.length ? L('Done, next step', 'تم، الخطوة التالية') : L('Done, finish', 'تم، إنهاء')}
                     </button>
@@ -503,18 +462,15 @@ export default function Project() {
                         <SkipForward size={16} className="flip-rtl" aria-hidden="true" /> {L('Skip', 'تخطَّ')}
                       </button>
                     )}
-                    <button onClick={() => openPanel('assistant')} className="btn-ghost min-h-[44px] px-3 text-[14px]">
-                      <HelpCircle size={16} aria-hidden="true" /> {L('Help', 'مساعدة')}
-                    </button>
-                  </div>
+                  </div>}
                 </>
               ) : (
                 <>
                   <p className="text-[15px] font-semibold leading-6">
                     {stageDone
-                      ? L('You finished this stage.', 'أنهيت هذه المرحلة.')
+                      ? L('Review or update your saved work.', 'راجع عملك المحفوظ أو حدّثه.')
                       : stageAhead
-                        ? L(`You reach this stage after stage ${named(stageById(step.stage))?.n}.`, `تصل إلى هذه المرحلة بعد المرحلة ${named(stageById(step.stage))?.n}.`)
+                        ? L('You can prepare this area now; your current work is saved.','يمكنك تجهيز هذا القسم الآن؛ عملك الحالي محفوظ.')
                         : finished ? L('You covered the whole route.', 'أنهيت المسار كله.') : ''}
                   </p>
                   {stageDone && path.id === 'develop' && study !== 'case' && ['question', 'literature', 'proposal'].includes(shown.id)
@@ -538,8 +494,20 @@ export default function Project() {
               )} />
           )}
 
+          {onStage && shown && !onCheck && pageNow !== 'finish' && (
+            <div className="space-y-2">
+              {['question','literature','proposal','data','write','publish'].includes(shown.id) && <Suspense fallback={null}>
+                <ResearchQuality key={id + ':' + shown.id} project={project} stage={shown.id} />
+              </Suspense>}
+              {shown.chapter && !enhancing && <details className="rounded-[12px] bg-surface-wash px-3 text-sm">
+                <summary className="cursor-pointer min-h-[44px] flex items-center gap-2 font-medium"><BookMarked size={16} aria-hidden="true"/> {L('Learn why','تعرّف على السبب')}</summary>
+                <div className="pb-3 space-y-2"><p className="leading-6">{L(step?.stage===shown.id ? (step.tips?.[0] || shown.say) : shown.say, step?.stage===shown.id ? (step.tipsAr?.[0] || shown.sayAr) : shown.sayAr)}</p>
+                <Link to={`/book?chapter=${shown.chapter}`} data-stage-learning={shown.id} className="mod-ink inline-flex min-h-[44px] items-center underline">{L(`Guide · Chapter ${shown.chapter}`,`الدليل · الفصل ${shown.chapter}`)}</Link></div>
+              </details>}
+            </div>
+          )}
           {onStage && shown && !enhancing && (
-            <MoreTools key={shown.id} stage={shown.id} study={study} exclude={hiddenTools} L={L} onOpen={open} startOpen={shownStage?.state === 'before' || stageAhead} />
+            <MoreTools key={shown.id} stage={shown.id} study={study} exclude={hiddenTools} L={L} onOpen={open} startOpen={false} />
           )}
 
           {onStage && finished && pageAt === pages.length - 1 && (
@@ -581,8 +549,7 @@ export default function Project() {
             <ChevronRight size={18} className="flip-rtl shrink-0 text-slate-400" aria-hidden="true" />
           </Link>
           <ProjectFiles project={project} L={L} />
-          <ProjectSettings project={project} L={L} onMove={moveTo} onRestart={state.start ? restart : null} />
-          <DeleteProjectRow project={project} L={L} onDeleted={() => navigate('/projects')} />
+          <ProjectSettings project={project} L={L} onMove={moveTo} onRestart={state.start ? restart : null} onDeleted={() => navigate('/projects')} />
         </div>}
 
         <SignInNudge />
@@ -601,31 +568,15 @@ function ProposalPath({ project, step, library, L, onOpen }) {
   const p = withChain(saved || newProposal({ id: 'new', projectId: project.id, templateId: studyOf(project) === 'review' ? 'sr' : 'thesis' }), project);
   const chain = chainState(p, papersOf(p, library));
   const mine = chain.steps.filter((x) => [].concat(step).includes(x.stage));
-  // One to look at again, then the first open step of this stage; with none left, the first open one anywhere.
-  const to = mine.find((x) => x.state === 'check') || mine.find((x) => (x.state === 'now' || x.state === 'later') && x.id !== 'document');
-  return (
-    <div className="mt-3 space-y-3" data-proposal-path={[].concat(step).join(' ')}>
-      <ol className="divide-y divide-line overflow-hidden rounded-[14px] border border-line">
-        {mine.map((x) => (
-          <li key={x.id}>
-            <button type="button" onClick={() => onOpen(`/proposal?step=${x.id}`)} className="flex min-h-[48px] w-full items-center gap-3 px-3 py-2 text-start hover:bg-surface-wash">
-              <span className={`grid h-6 w-6 shrink-0 place-items-center rounded-full text-[12px] font-bold ${x.state === 'done' ? 'mod-solid' : x.state === 'check' ? 'bg-amber-100 text-amber-900' : 'mod-soft'}`}>{x.state === 'done' ? <Check size={13} aria-hidden="true" /> : x.state === 'check' ? '!' : chain.steps.indexOf(x) + 1}</span>
-              <span className="min-w-0 flex-1">
-                <span className="block text-[14px] font-semibold leading-5">{L(x.en, x.ar)}</span>
-                {x.out && <span className="muted block text-[12px] leading-4 [overflow-wrap:anywhere]" dir="auto">{x.out}</span>}
-              </span>
-              <ChevronRight size={16} className="flip-rtl shrink-0 text-slate-400" aria-hidden="true" />
-            </button>
-          </li>
-        ))}
-      </ol>
-      {to && (
-        <button type="button" onClick={() => onOpen(`/proposal?step=${to.id}`)} className="mod-solid inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-full px-4 text-[15px] font-semibold">
-          {to.state === 'check' ? L(`Look again: ${to.en}`, `راجع: ${to.ar}`) : to.id === 'document' ? L('Open the full proposal', 'افتح المقترح الكامل') : chain.done || chain.steps[0].out ? L(`Carry on: ${to.en}`, `تابع: ${to.ar}`) : L('Start with your idea', 'ابدأ بفكرتك')} <ArrowRight size={17} className="flip-rtl" aria-hidden="true" />
-        </button>
-      )}
-    </div>
-  );
+  const to = mine.find(x=>x.state==='check') || mine.find(x=>x.state==='now'||x.state==='later') || mine[0] || chain.steps[0];
+  const confirmedQuestion = p.chain?.f?.question;
+  if (!to) return null;
+  return <div className="mt-3 space-y-3" data-proposal-path={[].concat(step).join(' ')}>
+    {confirmedQuestion && <p className="rounded-xl bg-surface-wash px-3 py-2 text-[14px] leading-6" dir="auto">{confirmedQuestion}</p>}
+    <button type="button" onClick={()=>onOpen(`/proposal?step=${to.id}`)} className="mod-solid inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-full px-4 text-[15px] font-semibold">
+      {mine.every(x=>x.state==='done') ? L('Review proposal','راجع المقترح') : L('Open proposal','افتح المقترح')} <ArrowRight size={17} className="flip-rtl" aria-hidden="true"/>
+    </button>
+  </div>;
 }
 
 // The guide's words, as a plain card across the page: no chat bubbles or
@@ -647,7 +598,7 @@ function MoreTools({ stage, study, L, onOpen, startOpen, exclude = [] }) {
   return (
     <section className="overflow-hidden rounded-[18px] border border-line bg-card">
       <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className="flex min-h-[52px] w-full items-center gap-3 px-4 py-2 text-start hover:bg-surface-wash">
-        <span className="min-w-0 flex-1 text-[15px] font-semibold">{L('More tools for this stage', 'أدوات أخرى لهذه المرحلة')}</span>
+        <span className="min-w-0 flex-1 text-[15px] font-semibold">{L('Advanced tools', 'أدوات متقدمة')}</span>
         <span className="muted text-[13px] tabular">{places.reduce((n, p) => n + p.tools.length, 0)}</span>
         <ChevronRight size={18} className={`shrink-0 text-slate-400 transition-transform ${open ? 'rotate-90' : 'flip-rtl'}`} aria-hidden="true" />
       </button>
@@ -673,7 +624,7 @@ function ChooseBeginning({ project, L }) {
   );
 }
 
-function ProjectSettings({ project, L, onMove, onRestart }) {
+function ProjectSettings({ project, L, onMove, onRestart, onDeleted }) {
   const [name, setName] = useState(project.name);
   const began = beginningOf(project.pathway, project.guide?.start)?.id || '';
   return (
@@ -708,6 +659,7 @@ function ProjectSettings({ project, L, onMove, onRestart }) {
             <RotateCcw size={16} aria-hidden="true" /> {L('Start the steps again (finished work stays marked)', 'ابدأ الخطوات من جديد (يبقى ما أنجزته معلّمًا)')}
           </button>
         )}
+        <div className="border-t border-line pt-2"><DeleteProjectRow project={project} L={L} onDeleted={onDeleted} /></div>
       </div>
     </details>
   );

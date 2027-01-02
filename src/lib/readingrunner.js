@@ -81,8 +81,8 @@ export const docs = () => getStore('readingDocs', []) || [];
 const texts = () => getStore('readingText', {}) || {};
 
 /** Reads a PDF on the device into pages of text and keeps it here. */
-export async function addPdf(file) {
-  return addPdfData(await file.arrayBuffer(), file.name);
+export async function addPdf(file,extra={}) {
+  return addPdfData(await file.arrayBuffer(), file.name,extra);
 }
 
 /** The same, from the bytes of a PDF (an open copy downloaded by the literature pipeline). */
@@ -220,8 +220,8 @@ export function pauseItem(id) {
 
 // ---------- extraction table ----------
 
-export function newTable({ question, columns, keys, fullText }) {
-  return saveItem({ id: uid(), kind: 'table', question, columns, keys, fullText: Boolean(fullText), rows: [], state: 'working', createdAt: Date.now() });
+export function newTable({ question, columns, keys, fullText, projectId }) {
+  return saveItem({ id: uid(), kind: 'table', ...(projectId!==undefined?{projectId}:{}), question, columns, keys, fullText: Boolean(fullText), rows: [], state: 'working', createdAt: Date.now() });
 }
 
 /** Builds (or carries on building) a table: papers with full PDFs one at a time, abstracts five at a time. */
@@ -295,13 +295,13 @@ export function sortedRows(table) {
 
 // ---------- one paper: summary and suggested questions ----------
 
-export const summaryOf = (key) => items().find((x) => x.kind === 'summary' && x.key === key) || null;
+export const summaryOf = (key,projectId) => items().find((x) => x.kind === 'summary' && x.key === key && (projectId===undefined||(x.projectId||null)===(projectId||null))) || null;
 
-export async function runSummary(key) {
+export async function runSummary(key,projectId) {
   const s = resolve(key);
   if (!s) throw new Error('This paper is not on this device.');
   if (s.kind === 'none') throw new Error('There is no abstract or text to read for this paper.');
-  const old = summaryOf(key);
+  const old = summaryOf(key,projectId);
   const id = old?.id || uid();
   clearStop(id);
   try {
@@ -309,7 +309,7 @@ export async function runSummary(key) {
     const sum = summaryFromReply(reply, s);
     if (!sum) throw new Error('The AI did not give a readable summary. Try again.');
     // The date and the model travel with the summary: shown again later, it says so.
-    return saveItem({ ...(old || {}), id, kind: 'summary', key, cite: s.cite, title: s.title, sourceKind: s.kind, ...sum, ...answeredBy(), answers: old?.answers || [], createdAt: old?.createdAt || Date.now() });
+    return saveItem({ ...(old || {}), id, kind: 'summary', ...(projectId!==undefined?{projectId}:{}), key, cite: s.cite, title: s.title, sourceKind: s.kind, ...sum, ...answeredBy(), answers: old?.answers || [], createdAt: old?.createdAt || Date.now() });
   } finally { finishAiRun(id); setLive(id, null); }
 }
 
@@ -320,7 +320,7 @@ export async function runSummary(key) {
  * paper and page, and the app checks the quoted words are on that page.
  * attachTo: the id of a summary to keep the answer under, else it is kept on its own.
  */
-export async function runCited({ question, keys, attachTo = null }) {
+export async function runCited({ question, keys, attachTo = null, projectId }) {
   const sources = keys.map(resolve).filter((s) => s && s.kind !== 'none');
   if (!sources.length) throw new Error('None of these papers has text to read on this device.');
   const id = attachTo || uid();
@@ -339,7 +339,7 @@ export async function runCited({ question, keys, attachTo = null }) {
     if (attachTo) {
       patchItem(attachTo, (x) => ({ ...x, answers: [answer, ...(x.answers || [])].slice(0, 30) }));
     } else {
-      saveItem({ ...answer, id: answer.id, kind: 'answer', createdAt: Date.now() });
+      saveItem({ ...answer, id: answer.id, kind: 'answer', ...(projectId!==undefined?{projectId}:{}), createdAt: Date.now() });
     }
     return answer;
   } finally { finishAiRun(id); setLive(id, null); }
@@ -347,7 +347,7 @@ export async function runCited({ question, keys, attachTo = null }) {
 
 // ---------- comparison ----------
 
-export async function runCompare({ keys, aspects }) {
+export async function runCompare({ keys, aspects, projectId }) {
   const sources = keys.map(resolve).filter((s) => s && s.kind !== 'none');
   if (sources.length < 2) throw new Error('Pick two or more papers that have text to read.');
   const id = uid();
@@ -355,7 +355,7 @@ export async function runCompare({ keys, aspects }) {
     const reply = await askJson(id, (scale) => comparePrompt({ sources, aspects, language: language(), limit: Math.round(Math.max(3000, 40000 / sources.length) * scale) }), 'compare');
     const cmp = compareFromReply(reply, sources, aspects);
     if (!cmp) throw new Error('The AI did not give a readable comparison. Try again.');
-    return saveItem({ id, kind: 'compare', keys: sources.map((s) => s.key), cites: sources.map((s) => s.cite), aspects, ...cmp, ...answeredBy(), createdAt: Date.now() });
+    return saveItem({ id, kind: 'compare', ...(projectId!==undefined?{projectId}:{}), keys: sources.map((s) => s.key), cites: sources.map((s) => s.cite), aspects, ...cmp, ...answeredBy(), createdAt: Date.now() });
   } finally { finishAiRun(id); setLive(id, null); }
 }
 

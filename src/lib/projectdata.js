@@ -88,6 +88,8 @@ export function fillForm(form, file) {
   }));
   return {
     dataset: normalizeDataset({ ...form, fields: [...fields, ...extra.map((x) => x.field)], records, sourceSnapshot:file.sourceSnapshot || { fields:JSON.parse(JSON.stringify(file.fields)), records:JSON.parse(JSON.stringify(file.records)) } }),
+    mapping: form.fields.map(q=>({question:q.label,source:from.get(q.name)?.label||from.get(q.name)?.name||'',fromType:q.type,toType:fields.find(f=>f.name===q.name)?.type||q.type,optionsChanged:JSON.stringify(q.options||[])!==JSON.stringify(fields.find(f=>f.name===q.name)?.options||[])})),
+    extraColumns:extra.map(x=>x.field.label||x.field.name),
     filled: from.size, empty: form.fields.filter((f) => !from.has(f.name)).map((f) => f.label), added: extra.length,
   };
 }

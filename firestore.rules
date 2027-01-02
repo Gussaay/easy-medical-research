@@ -380,6 +380,10 @@ service cloud.firestore {
       }
     }
 
+    // Reviewer snapshots, quota counters and feedback are callable-only.
+    match /reviewShares/{path=**} { allow read, write: if false; }
+    match /reviewShareOwners/{path=**} { allow read, write: if false; }
+
     // Everything else is closed.
     match /{document=**} {
       allow read, write: if false;

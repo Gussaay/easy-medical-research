@@ -368,8 +368,9 @@ export const stagesOf = (route) => STAGES.filter((x) => route.some((s) => s.stag
 /** What a new project starts from: one question, "What do you have?", in place of the pathways' names. */
 export const BEGINNINGS = [
   { id: 'idea', pathway: 'develop', start: 'topic', en: 'An idea or a question', ar: 'فكرة أو سؤال', say: 'Proposal, questionnaire, data collection', sayAr: 'المقترح والاستبيان وجمع البيانات' },
+  { id: 'existing-proposal', pathway: 'develop', start: 'proposal', en: 'An existing proposal', ar: 'مقترح بحثي قائم', say: 'Upload your draft, check and improve it', sayAr: 'ارفع المسودة وافحصها وحسّنها' },
   { id: 'data', hidden: true, pathway: 'enhance', start: 'data', en: 'Data and its proposal', ar: 'بيانات ومقترحها', say: 'Upload both, clean and analyse, then write', sayAr: 'ارفعهما ثم نظّف وحلل واكتب' },
-  { id: 'draft', pathway: 'enhance', start: null, en: 'Research or a proposal, with its data', ar: 'بحث أو مقترح، مع بياناته', say: 'Check and improve a draft, or analyse the data and write', sayAr: 'افحص المسودة وحسّنها، أو حلل البيانات واكتب' },
+  { id: 'draft', pathway: 'enhance', start: null, en: 'Research or data to analyse', ar: 'بحث أو بيانات للتحليل', say: 'Check and improve a draft, or analyse the data and write', sayAr: 'افحص المسودة وحسّنها، أو حلل البيانات واكتب' },
   { id: 'finished', pathway: 'publish', start: null, en: 'A finished paper to publish', ar: 'ورقة مكتملة للنشر', say: 'Choose the journal and prepare the submission', sayAr: 'اختر المجلة وجهّز التقديم' },
   { id: 'review', pathway: 'develop', start: 'review', study: 'review', en: 'A systematic review', ar: 'مراجعة منهجية', say: 'Gather studies, screen them, combine the results', sayAr: 'اجمع الدراسات وافرزها وادمج النتائج' },
   { id: 'case', pathway: 'develop', start: 'case', study: 'case', en: 'A case to report', ar: 'حالة لتقريرها', say: 'One patient, written with the CARE headings', sayAr: 'مريض واحد، بعناوين CARE' },

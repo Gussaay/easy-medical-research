@@ -56,7 +56,7 @@ export default function Studies() {
   const [allAbstracts] = useStore('pipelineAbs', {});
   useStore('reviewEarlier', {});
   const project = projects.find((x) => x.id === params.get('project')) || projectForPath(pathname, search)?.project || null;
-  const scopeId = project?.id || (params.get('text') === '1' ? null : '');
+  const scopeId = project?.id || null;
   const available = reviewsForProject(list, scopeId);
   const unfiled = project ? reviewsForProject(list, null) : [];
   const requested = params.get('review') || '';
